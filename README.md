@@ -38,6 +38,30 @@ GroupWork/
     ├── base.html             # 基础模板（导航栏、页脚等公共部分）
     └── home.html             # 首页模板
 ```
+## 本项目依赖外部包（必需检查版本对应）
+```
+# 核心Web框架
+flask==2.0.1  # Web应用框架
+
+# 数据库相关
+flask-sqlalchemy==2.5.1  # Flask的SQLAlchemy扩展（ORM工具）
+mysql-connector-python==8.0.26  # MySQL数据库连接器
+pymysql==1.0.2  # MySQL的Python驱动（用于SQLAlchemy连接）
+
+# 用户认证
+flask-login==0.5.0  # 处理用户会话管理
+
+# 数据处理与导出
+pandas==1.3.3  # 数据处理库（用于export.py中的导出功能）
+openpyxl==3.0.9  # 处理Excel文件（xls/xlsx格式）
+csv==1.0  # CSV文件处理（Python标准库，可能无需额外安装）
+
+# Web相关工具
+werkzeug==2.0.1  # WSGI工具库（Flask依赖，提供密码哈希等功能）
+jquery==3.7.1  # 前端JavaScript库（静态资源中引用）
+bootstrap==4.5.3  # 前端UI框架（静态资源中引用）
+```
+
 ## 运行方式
 本地终端打开项目目录后
 ```bash
