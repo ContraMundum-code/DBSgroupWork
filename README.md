@@ -4,6 +4,7 @@
 数据库课程小组作业，基于 Flask + MySQL/TiDB 的管理系统。
 
 ##文件说明：
+```
 GroupWork/
 ├── __init__.py               # 应用初始化配置，包含Flask实例及登录管理器设置
 ├── isrgrootx1.pem            # TiDB云数据库CA文件，用于提供连接云数据库权限
@@ -36,7 +37,7 @@ GroupWork/
 └── templates/                # 网页模板
     ├── base.html             # 基础模板（导航栏、页脚等公共部分）
     └── home.html             # 首页模板
-
+```
 ## 运行方式
 本地终端打开项目目录后
 ```bash
