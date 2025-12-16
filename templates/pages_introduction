@@ -1,0 +1,26 @@
+# 公用页面（所有角色可见）
+base.html           # 基础模板（导航栏+页脚+消息提示）
+login.html          # 登录页面
+home.html           # 首页
+
+# 学生专属页面
+student/
+  profile.html      # 个人中心
+  positions.html    # 岗位列表
+  position_detail.html # 岗位详情
+  register.html     # 学生注册
+  workload.html     # 工作量填报
+  application_detail.html # 申请详情
+  
+
+# 老师专属页面
+teacher/
+  publish_position.html # 发布岗位
+  review_applications.html # 审核申请
+  positions_manage.html # 岗位管理
+
+# 管理员专属页面
+admin/
+  user_management.html # 用户管理
+  data_export.html     # 数据导出
+  position_manage.html # 岗位总管理
