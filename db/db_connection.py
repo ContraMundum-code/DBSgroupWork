@@ -1,6 +1,9 @@
+# GroupWork/db/db_connection.py
+#本项目数据库连接实际使用SQLAlchemy+pymysql
+
 import logging
-import mysql.connector
-from mysql.connector import Error, pooling
+import mysql.connector #实际没有使用
+from mysql.connector import Error, pooling #实际没有使用
 from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()  # ORM 要用的 db 实例
