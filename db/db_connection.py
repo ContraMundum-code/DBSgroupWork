@@ -1,124 +1,124 @@
+# db/db_connection.py
+import pymysql
 import logging
-import mysql.connector
-from mysql.connector import Error, pooling
 from flask_sqlalchemy import SQLAlchemy
+from flask import current_app
 
-db = SQLAlchemy()  # ORM 要用的 db 实例
-
+# 创建全局的 db 实例（给Flask-SQLAlchemy用）
+db = SQLAlchemy()
 
 # 设置日志记录
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
-class DatabaseConnection:
-    def __init__(self, pool_name, host, user, password, database, pool_size=5):
-        self.pool = None
-        self.connect(pool_name, host, user, password, database, pool_size)
 
-    def connect(self, pool_name, host, user, password, database, pool_size):
-        try:
-            self.pool = pooling.MySQLConnectionPool(
-                pool_name=pool_name,
-                pool_size=pool_size,
-                host=host,
-                user=user,
-                password=password,
-                database=database
-            )
-            logging.info("MySQL连接池创建成功")
-        except Error as e:
-            logging.error(f"连接池创建失败: {e}")
-            raise #抛出异常
+class DatabaseConnection:
+    """本地MySQL数据库连接类"""
+
+    def __init__(self, config=None):
+        """初始化数据库连接"""
+        self.config = config or self.get_local_config()
+
+    @staticmethod
+    def get_local_config():
+        """获取本地开发配置"""
+        return {
+            'host': '127.0.0.1',
+            'port': 3306,
+            'user': 'root',  # ⚠️ 改为你的用户名
+            'password': '526819wysycyA@',  # ⚠️ 改为你的密码
+            'database': 'phd_scholarship_system',
+            'charset': 'utf8mb4',
+            'cursorclass': pymysql.cursors.DictCursor,
+            'autocommit': False,  # 手动控制事务
+        }
 
     def get_connection(self):
+        """获取数据库连接"""
         try:
-            return self.pool.get_connection()#pooling.MySQLConnectionPool内置方法
-        except Error as e:
+            connection = pymysql.connect(**self.config)
+            logging.info(f"数据库连接成功: {self.config['host']}:{self.config['port']}")
+            return connection
+        except Exception as e:
             logging.error(f"获取连接失败: {e}")
             raise
 
-    @staticmethod
-    def is_connection_valid(connection):
-        """
-        检查数据库连接是否仍然有效。
-        """
-        try:
-            return connection.is_connected()
-        except Error:
-            return False
-
-    @staticmethod
-    def reconnect_if_needed(connection):
-        """
-        如果连接无效，则尝试重新连接。
-        """
-        if not DatabaseConnection.is_connection_valid(connection):
-            logging.info("连接无效，尝试重新连接...")
-            connection.reconnect(attempts=3, delay=2)  # 尝试重连3次，每次延迟2秒
-
     def execute_query(self, query, params=None, commit=False):
-
+        """执行SQL查询"""
         connection = self.get_connection()
         cursor = None
         try:
-            cursor = connection.cursor(dictionary=True)#以字典形式返回结果
+            cursor = connection.cursor()
             cursor.execute(query, params)
             if commit:
                 connection.commit()
+                logging.info(f"执行成功（已提交）: {query[:50]}...")
             else:
-                result = cursor.fetchall() if cursor.with_rows else None#有行则全部返回
+                result = cursor.fetchall() if cursor.description else None
+                logging.info(f"查询成功: {query[:50]}...")
                 return result
-        except Error as e:
+        except Exception as e:
             logging.error(f"执行查询失败: {e}")
             if commit:
-                connection.rollback()  # 回滚事务
+                connection.rollback()
             raise
         finally:
             if cursor:
                 cursor.close()
-            connection.close() #关闭连接，归还连接池
+            connection.close()
 
-    def insert_record(self, table_name, columns, values):
-        placeholders = ', '.join(['%s'] * len(columns))
-        columns_str = ', '.join(columns)
-        query = f"INSERT INTO {table_name} ({columns_str}) VALUES ({placeholders})"
-        params = tuple(values)
-        self.execute_query(query, params, commit=True)
-
-    def update_record(self, table_name, set_values, where_condition):
-        set_clause = ', '.join([f"{key} = %s" for key in set_values.keys()])
-        query = f"UPDATE {table_name} SET {set_clause} WHERE {where_condition}"
-        params = list(set_values.values())
-        self.execute_query(query, params, commit=True)
-        
-    def delete_record(self, table_name, where_condition):
-        query = f"DELETE FROM {table_name} WHERE {where_condition}"
-        self.execute_query(query, commit=True)
-
-    def fetch_all(self, table_name, fields, condition):
-        fields_str = ', '.join(fields)
-        query = f"SELECT {fields_str} FROM {table_name} WHERE {condition}"
-        return self.execute_query(query)
-
-    def fetch_one(self, table_name, fields, condition):
-        fields_str = ', '.join(fields)
-        query = f"SELECT {fields_str} FROM {table_name} WHERE {condition} LIMIT 1"
-        results = self.execute_query(query)
-        return results[0] if results else None
+    def test_connection(self):
+        """测试数据库连接"""
+        try:
+            conn = self.get_connection()
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 as test")
+            result = cursor.fetchone()
+            cursor.close()
+            conn.close()
+            logging.info("✅ 数据库连接测试成功")
+            return True
+        except Exception as e:
+            logging.error(f"❌ 数据库连接测试失败: {e}")
+            return False
 
 
-
-def create_db_connection():
-    config = {
-        'pool_name': "our_pool",
-        'host': 'gateway01.us-east-1.prod.aws.tidbcloud.com',
-        'user': '398y3w4cZsCUvVU.root',
-        'password': 'qDV1P6NFJKfDLVAl',
-        'database': 'phd_scholarship_system'
-    }
-    return DatabaseConnection(**config) # **config 表示解包：把字典里的键值对展开成关键字参数
+# 创建一个全局的数据库连接实例
+db_connection = DatabaseConnection()
 
 
+def get_db_connection():
+    """获取原始pymysql连接（兼容旧代码）"""
+    config = DatabaseConnection.get_local_config()
+    try:
+        connection = pymysql.connect(**config)
+        return connection
+    except Exception as e:
+        logging.error(f"获取连接失败: {e}")
+        raise
+def get_db_dict_cursor():
+    """
+    获取返回字典格式的数据库游标
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor(pymysql.cursors.DictCursor)
+    return conn, cursor
 
-def close_connections():
-    # 在这个版本中，每个连接都是从连接池获取并在使用后立即关闭，因此这里不需要显式地关闭所有连接。
-    pass
+
+# 导出需要的对象
+__all__ = ['db', 'db_connection', 'DatabaseConnection', 'get_db_connection']
+
+# 如果直接运行，测试连接
+if __name__ == "__main__":
+    print("测试数据库连接...")
+    if db_connection.test_connection():
+        print("✅ 数据库连接正常")
+    else:
+        print("❌ 数据库连接失败")
+        print("\n请检查:")
+        print("1. MySQL服务是否启动")
+        print("2. 用户名密码是否正确")
+        print("3. 数据库是否存在")
+        print("\n配置信息:")
+        config = db_connection.get_local_config()
+        for key in ['host', 'port', 'user', 'database']:
+            print(f"  {key}: {config[key]}")
