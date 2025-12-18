@@ -67,12 +67,10 @@ csv==1.0  # CSV文件处理（Python标准库，可能无需额外安装）
 werkzeug==2.0.1  # WSGI工具库（Flask依赖，提供密码哈希等功能）
 jquery==3.7.1  # 前端JavaScript库（静态资源中引用）
 bootstrap==4.5.3  # 前端UI框架（静态资源中引用）
-
-
+```
 
 ## 运行方式
 本地终端打开项目目录后
 ```bash
 python app.py
 ```
-
