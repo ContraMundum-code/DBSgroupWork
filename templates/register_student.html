@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>学生注册 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 注册页特定样式 - 移除校徽背景 */
+        body {
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: auto;
+            background-image: none !important;
+        }
+        
+        body::before {
+            display: none !important;
+        }
+
+        .register-container {
+            width: 600px;
+            max-height: 95vh;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="register-container">
+        <div class="system-title">学生注册</div>
+
+        <div id="error-msg" class="error-msg"></div>
+
+        <form onsubmit="submitRegister(); return false;">
+            <div class="form-group">
+                <label for="student_id">学号 *</label>
+                <input type="text" id="student_id" placeholder="请输入学号（格式：B开头+7位数字，如B2023001）" required>
+                <small style="color: #666; font-size: 12px;">格式：B开头+7位数字，如B2023001</small>
+            </div>
+
+            <div class="form-group">
+                <label for="username">用户名 *</label>
+                <input type="text" id="username" placeholder="请输入用户名" required>
+            </div>
+
+            <div class="form-group">
+                <label for="name">姓名 *</label>
+                <input type="text" id="name" placeholder="请输入真实姓名" required>
+            </div>
+
+            <div class="form-group">
+                <label for="email">邮箱 *</label>
+                <input type="email" id="email" placeholder="请输入邮箱" required>
+            </div>
+
+            <div class="form-group">
+                <label for="phone">手机号 *</label>
+                <input type="text" id="phone" placeholder="请输入11位手机号" required>
+                <small style="color: #666; font-size: 12px;">格式：11位手机号，以1开头</small>
+            </div>
+
+            <div class="form-group">
+                <label for="enrollment_year">入学年份 *</label>
+                <input type="number" id="enrollment_year" placeholder="请输入入学年份（≥2017）" min="2017" required>
+            </div>
+
+            <div class="form-group">
+                <label for="major">专业 *</label>
+                <input type="text" id="major" placeholder="请输入专业" required>
+            </div>
+
+            <div class="form-group">
+                <label for="gender">性别 *</label>
+                <select id="gender" required style="width: 100%; height: 40px; padding: 0 10px; font-size: 14px; border: 1px solid #d9d9d9; border-radius: 4px;">
+                    <option value="">请选择</option>
+                    <option value="M">男</option>
+                    <option value="F">女</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="password">密码 *</label>
+                <input type="password" id="password" placeholder="至少8位，包含字母和数字" required>
+                <small style="color: #666; font-size: 12px;">至少8位，包含字母和数字</small>
+            </div>
+
+            <div class="form-group">
+                <label for="confirm_password">确认密码 *</label>
+                <input type="password" id="confirm_password" placeholder="请再次输入密码" required>
+            </div>
+
+            <button type="submit" class="submit-btn">注册</button>
+
+            <div class="link-area">
+                已有账号？<a href="/">返回登录</a>
+            </div>
+        </form>
+
+        <div class="footer-note">© 信息管理系 · 岗位管理系统</div>
+    </div>
+
+    <script>
+        async function submitRegister() {
+            const studentId = document.getElementById("student_id").value.trim();
+            const username = document.getElementById("username").value.trim();
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const phone = document.getElementById("phone").value.trim();
+            let enrollmentYear = document.getElementById("enrollment_year").value.trim();
+            // 确保是数字类型
+            try {
+                enrollmentYear = parseInt(enrollmentYear);
+                if (isNaN(enrollmentYear)) {
+                    errorMsg.innerText = "入学年份必须是数字";
+                    errorMsg.style.display = "block";
+                    return;
+                }
+            } catch (e) {
+                errorMsg.innerText = "入学年份格式不正确";
+                errorMsg.style.display = "block";
+                return;
+            }
+            const major = document.getElementById("major").value.trim();
+            const gender = document.getElementById("gender").value.trim();
+            const password = document.getElementById("password").value;
+            const confirmPassword = document.getElementById("confirm_password").value;
+            const errorMsg = document.getElementById("error-msg");
+
+            errorMsg.style.display = "none";
+            errorMsg.innerText = "";
+
+            // 基础校验（enrollmentYear已经是数字了）
+            if (!studentId || !username || !name || !email || !phone || enrollmentYear <= 0 || !major || !gender || !password || !confirmPassword) {
+                errorMsg.innerText = "请完整填写所有注册信息";
+                errorMsg.style.display = "block";
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                errorMsg.innerText = "两次输入的密码不一致";
+                errorMsg.style.display = "block";
+                return;
+            }
+
+            if (gender !== 'M' && gender !== 'F') {
+                errorMsg.innerText = "性别必须选择 M（男）或 F（女）";
+                errorMsg.style.display = "block";
+                return;
+            }
+
+            // 调用后端注册API
+            try {
+                const response = await fetch("http://127.0.0.1:5000/api/student/auth/student/register", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        student_id: studentId,
+                        username,
+                        name,
+                        email,
+                        phone,
+                        enrollment_year: enrollmentYear,
+                        major,
+                        gender,
+                        password
+                    })
+                });
+
+                const result = await response.json();
+
+                if (response.ok && result.success) {
+                    alert("注册成功，请返回登录");
+                    window.location.href = "/";
+                } else {
+                    errorMsg.innerText = result.error || "注册失败，请重试";
+                    errorMsg.style.display = "block";
+                }
+            } catch (err) {
+                console.error(err);
+                errorMsg.innerText = "服务器连接失败，请稍后重试";
+                errorMsg.style.display = "block";
+            }
+        }
+    </script>
+</body>
+</html>

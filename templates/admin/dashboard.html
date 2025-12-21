@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>管理员首页 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 管理员端特定样式 */
+        .card-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            margin-bottom: 32px;
+        }
+
+        .card {
+            background-color: #fff;
+            border-radius: 6px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .card-title {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .card-value {
+            font-size: 26px;
+            font-weight: bold;
+            color: #003a8f;
+        }
+
+        .quick-actions {
+            background-color: #fff;
+            border-radius: 6px;
+            padding: 20px;
+        }
+
+        .quick-actions h3 {
+            font-size: 16px;
+            margin-bottom: 16px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 16px;
+        }
+
+        .actions a {
+            padding: 10px 18px;
+            background-color: #C90719;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 14px;
+            text-decoration: none;
+        }
+
+        .actions a:hover {
+            background-color: #A00514;
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- 顶部栏 -->
+<div class="admin-header">
+    <div class="title">信息管理系岗位管理系统 · 管理员端</div>
+    <div class="user">管理员：admin</div>
+</div>
+
+<div class="admin-layout">
+
+    <!-- 侧边栏 -->
+    <div class="admin-sidebar">
+        <div class="admin-sidebar-title">管理员端系统</div>
+        <a href="/admin/dashboard" class="active">系统概览</a>
+        <a href="/admin/user-management">用户管理</a>
+        <a href="/admin/position-management">岗位管理</a>
+        <a href="/admin/scholarship-management">奖学金管理</a>
+        <a href="/admin/system-config">系统配置</a>
+        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">系统概览</div>
+
+        <!-- 概览卡片 -->
+        <div class="card-container">
+            <div class="card">
+                <div class="card-title">学生用户数</div>
+                <div class="card-value" id="student-count">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">教师用户数</div>
+                <div class="card-value" id="teacher-count">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">岗位总数</div>
+                <div class="card-value" id="position-count">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">待审核岗位</div>
+                <div class="card-value" id="pending-position-count">0</div>
+            </div>
+        </div>
+
+        <!-- 快捷入口 -->
+        <div class="quick-actions">
+            <h3>快捷操作</h3>
+            <div class="actions">
+                <a href="/admin/user-management">用户管理</a>
+                <a href="/admin/position-management">岗位审核</a>
+                <a href="/admin/system-config">系统配置</a>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:5000';
+
+    // 加载统计数据
+    async function loadDashboardStats() {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        try {
+            // 获取用户统计（学生和教师）
+            const usersRes = await fetch(`${API_BASE}/api/admin/users?page_size=1`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const usersData = await usersRes.json();
+
+            if (usersData.success) {
+                const summary = usersData.data.summary || {};
+                document.getElementById('student-count').innerText = summary.student?.total || 0;
+                document.getElementById('teacher-count').innerText = summary.teacher?.total || 0;
+            }
+
+            // 获取岗位统计
+            const posRes = await fetch(`${API_BASE}/api/admin/positions?page_size=1`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const posData = await posRes.json();
+
+            if (posData.success) {
+                document.getElementById('position-count').innerText = posData.data.pagination?.total_count || 0;
+                // 待审核岗位数（草稿状态）
+                const draftRes = await fetch(`${API_BASE}/api/admin/positions?publish_status=草稿&page_size=1`, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                });
+                const draftData = await draftRes.json();
+                document.getElementById('pending-position-count').innerText = draftData.success ? (draftData.data.pagination?.total_count || 0) : 0;
+            }
+
+        } catch (err) {
+            console.error(err);
+            // 不显示错误，保持页面正常运行
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadDashboardStats);
+</script>
+
+</body>
+</html>

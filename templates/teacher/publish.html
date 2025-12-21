@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>发布岗位 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li class="active">发布岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">发布新岗位</div>
+
+        <div class="form-card">
+            <form>
+
+                <div class="form-group">
+                    <label>岗位名称 *</label>
+                    <input type="text" id="position-name" placeholder="请输入岗位名称" required>
+                </div>
+
+                <div class="form-group">
+                    <label>岗位类型 *</label>
+                    <select id="position-type" required>
+                        <option value="">请选择</option>
+                        <option value="助教">助教</option>
+                        <option value="助研">助研</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>学年 *</label>
+                    <input type="text" id="academic-year" placeholder="如：2024-2025" required>
+                </div>
+
+                <div class="form-group">
+                    <label>招募人数 *</label>
+                    <input type="number" id="required-count" min="1" max="100" placeholder="请输入招募人数" required>
+                </div>
+
+                <div class="form-group">
+                    <label>工作量要求（小时） *</label>
+                    <input type="number" id="workload-requirement" step="0.01" min="0" max="999.99" placeholder="请输入工作量要求" required>
+                </div>
+
+                <div class="form-group">
+                    <label>奖学金金额（元） *</label>
+                    <input type="number" id="salary-amount" step="0.01" min="0" placeholder="请输入奖学金金额" required>
+                </div>
+
+                <div class="form-group">
+                    <label>岗位描述 *</label>
+                    <textarea id="description" placeholder="请输入岗位的主要工作内容（至少10字）" required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>申请要求 *</label>
+                    <textarea id="requirements" placeholder="请输入岗位的基本要求（至少10字）" required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>联系方式 *</label>
+                    <input type="text" id="contact-info" placeholder="请输入联系方式" required>
+                </div>
+
+                <div class="btn-group">
+                    <button type="button" class="btn btn-secondary" onclick="saveDraft()">
+                        保存为草稿
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="publishPosition()">
+                        发布岗位
+                    </button>
+                </div>
+
+            </form>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:5000';
+    let editPositionId = null;
+
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 从URL获取岗位ID（如果是编辑模式）
+    function getPositionIdFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('id');
+    }
+
+    // 如果是编辑模式，加载岗位数据
+    async function loadPositionForEdit() {
+        editPositionId = getPositionIdFromUrl();
+        if (!editPositionId) {
+            return; // 新建模式
+        }
+
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        try {
+            const res = await fetch(`${API_BASE}/api/teacher/positions?page_size=100`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const data = await res.json();
+
+            if (data.success) {
+                const position = data.data.positions.find(p => p.position_id === editPositionId);
+                if (position) {
+                    // 填充表单（支持草稿和已发布状态）
+                    document.getElementById('position-name').value = position.position_name || '';
+                    document.getElementById('position-type').value = position.position_type || '';
+                    document.getElementById('academic-year').value = position.academic_year || '';
+                    document.getElementById('required-count').value = position.required_count || '';
+                    document.getElementById('workload-requirement').value = position.workload_requirement || '';
+                    document.getElementById('salary-amount').value = position.salary_amount || '';
+                    document.getElementById('description').value = position.description || '';
+                    document.getElementById('requirements').value = position.requirements || '';
+                    document.getElementById('contact-info').value = position.contact_info || '';
+                    
+                    // 如果是已发布状态，隐藏"保存为草稿"按钮（只能更新）
+                    if (position.publish_status === '已发布') {
+                        const saveDraftBtn = document.querySelector('button[onclick="saveDraft()"]');
+                        if (saveDraftBtn) saveDraftBtn.style.display = 'none';
+                    } else if (position.publish_status === '草稿') {
+                        // 草稿状态可以发布，但不能保存为草稿（因为已经在编辑已有草稿）
+                        const saveDraftBtn = document.querySelector('button[onclick="saveDraft()"]');
+                        if (saveDraftBtn) saveDraftBtn.style.display = 'none';
+                    }
+                } else {
+                    alert("该岗位不存在");
+                    window.location.href = "/teacher/positions";
+                }
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    // 保存为草稿
+    async function saveDraft() {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        const formData = {
+            position_name: document.getElementById('position-name').value.trim(),
+            position_type: document.getElementById('position-type').value,
+            academic_year: document.getElementById('academic-year').value.trim(),
+            required_count: parseInt(document.getElementById('required-count').value),
+            workload_requirement: parseFloat(document.getElementById('workload-requirement').value),
+            salary_amount: parseFloat(document.getElementById('salary-amount').value),
+            description: document.getElementById('description').value.trim(),
+            requirements: document.getElementById('requirements').value.trim(),
+            contact_info: document.getElementById('contact-info').value.trim()
+        };
+
+        // 验证必填字段
+        if (!formData.position_name || !formData.position_type || !formData.academic_year) {
+            alert("请填写所有必填字段");
+            return;
+        }
+
+        try {
+            // 如果是编辑模式，先检查状态
+            if (editPositionId) {
+                // 对于已存在的岗位，需要先发布才能更新
+                // 或者如果状态是草稿，提示用户先发布
+                alert("草稿状态的岗位需要先发布后才能编辑。请使用发布功能，或重新创建岗位。");
+                return;
+            }
+            
+            // 创建新岗位（保存为草稿）
+            const res = await fetch(`${API_BASE}/api/teacher/positions`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+            const data = await res.json();
+            if (data.success) {
+                alert("岗位已保存为草稿！");
+                window.location.href = "/teacher/positions";
+            } else {
+                alert(data.error || "保存失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("保存失败，请稍后重试");
+        }
+    }
+
+    // 发布岗位（先保存为草稿，然后发布）
+    async function publishPosition() {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        const formData = {
+            position_name: document.getElementById('position-name').value.trim(),
+            position_type: document.getElementById('position-type').value,
+            academic_year: document.getElementById('academic-year').value.trim(),
+            required_count: parseInt(document.getElementById('required-count').value),
+            workload_requirement: parseFloat(document.getElementById('workload-requirement').value),
+            salary_amount: parseFloat(document.getElementById('salary-amount').value),
+            description: document.getElementById('description').value.trim(),
+            requirements: document.getElementById('requirements').value.trim(),
+            contact_info: document.getElementById('contact-info').value.trim()
+        };
+
+        // 验证必填字段
+        if (!formData.position_name || !formData.position_type || !formData.academic_year) {
+            alert("请填写所有必填字段");
+            return;
+        }
+
+        if (!confirm("确定要发布该岗位吗？发布后将对学生可见。")) {
+            return;
+        }
+
+        try {
+            let positionId = editPositionId;
+
+            if (!positionId) {
+                // 先创建草稿
+                const createRes = await fetch(`${API_BASE}/api/teacher/positions`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const createData = await createRes.json();
+                if (!createData.success) {
+                    alert(createData.error || "创建岗位失败");
+                    return;
+                }
+                positionId = createData.data.position_id;
+            } else {
+                // 如果是编辑已发布岗位，先更新再发布（但发布接口会检查状态，如果是已发布会报错）
+                // 所以这里应该只调用更新接口，不调用发布接口
+                const updateRes = await fetch(`${API_BASE}/api/teacher/positions/${positionId}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const updateData = await updateRes.json();
+                if (!updateData.success) {
+                    alert(updateData.error || "更新岗位失败");
+                    return;
+                }
+                
+                alert("岗位更新成功！");
+                window.location.href = "/teacher/positions";
+                return;
+            }
+
+            // 发布岗位（仅对新创建的草稿）
+            const publishRes = await fetch(`${API_BASE}/api/teacher/positions/${positionId}/publish`, {
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+
+            const publishData = await publishRes.json();
+            if (publishData.success) {
+                alert("岗位发布成功！");
+                window.location.href = "/teacher/positions";
+            } else {
+                alert(publishData.error || "发布失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("发布失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadPositionForEdit);
+</script>
+
+</body>
+</html>

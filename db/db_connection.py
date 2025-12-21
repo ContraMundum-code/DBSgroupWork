@@ -25,7 +25,7 @@ class DatabaseConnection:
             'host': '127.0.0.1',
             'port': 3306,
             'user': 'root',  # ⚠️ 改为你的用户名
-            'password': '526819wysycyA@',  # ⚠️ 改为你的密码
+            'password': 'zc20050629',  # ⚠️ 改为你的密码
             'database': 'phd_scholarship_system',
             'charset': 'utf8mb4',
             'cursorclass': pymysql.cursors.DictCursor,

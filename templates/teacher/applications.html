@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>申请审核 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li class="active">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">申请审核</div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>学生姓名</th>
+                    <th>学号</th>
+                    <th>申请岗位</th>
+                    <th>申请时间</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="applications-table-body">
+                <tr><td colspan="6" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadApplications();
+    }
+
+    // 加载申请列表
+    async function loadApplications() {
+        try {
+            const data = await safeApiCall('/api/teacher/applications', {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                alert(data?.error || '获取申请列表失败');
+                return;
+            }
+
+            const tbody = document.getElementById('applications-table-body');
+            tbody.innerHTML = '';
+
+            if (data.data.applications.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">暂无待审核申请</td></tr>';
+                return;
+            }
+
+            data.data.applications.forEach(app => {
+                const status = app.application_status || '待审核';
+                const statusClass = status === '待审核' ? 'pending' : (status === '已通过' ? 'approved' : 'rejected');
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${app.student_name || '-'}</td>
+                    <td>${app.student_id || '-'}</td>
+                    <td>${app.position_name || '-'}</td>
+                    <td>${app.application_time || '-'}</td>
+                    <td class="status ${statusClass}">${status}</td>
+                    <td>
+                        <a href="/teacher/application-detail?id=${app.application_id}" class="action-btn">查看</a>
+                        ${status === '待审核' ? `
+                            <a class="action-btn" onclick="reviewApplication(${app.application_id}, '已通过')">通过</a>
+                            <a class="action-btn" onclick="reviewApplication(${app.application_id}, '已拒绝')">驳回</a>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取申请列表失败");
+        }
+    }
+
+    async function reviewApplication(applicationId, status) {
+        let feedback = '';
+        if (status === '已拒绝') {
+            feedback = prompt("请输入驳回原因：");
+            if (feedback === null) return;
+        }
+
+        try {
+            const result = await safeApiCall('/api/teacher/applications/batch-review', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    applications: [{
+                        application_id: applicationId,
+                        status: status,
+                        feedback: feedback || ''
+                    }]
+                })
+            });
+
+            if (result && result.success) {
+                alert(status === '已通过' ? "申请已通过！" : "申请已驳回！");
+                loadApplications(); // 重新加载列表
+            } else {
+                alert(result?.error || "操作失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("操作失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

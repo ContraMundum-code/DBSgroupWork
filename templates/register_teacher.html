@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>老师注册 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 注册页特定样式 - 移除校徽背景 */
+        body {
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: auto;
+            background-image: none !important;
+        }
+        
+        body::before {
+            display: none !important;
+        }
+
+        .register-container {
+            width: 520px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="register-container">
+        <div class="system-title">老师注册</div>
+        <div id="error-msg" class="error-msg"></div>
+
+        <form onsubmit="registerTeacher(); return false;">
+            <div class="form-group">
+                <label for="teacher_id">工号 *</label>
+                <input type="text" id="teacher_id" name="teacher_id" placeholder="请输入工号（格式：T开头+3位数字，如T001）" required>
+                <small style="color: #666; font-size: 12px;">格式：T开头+3位数字，如T001</small>
+            </div>
+            <div class="form-group">
+                <label for="username">用户名 *</label>
+                <input type="text" id="username" name="username" placeholder="请输入用户名" required>
+            </div>
+            <div class="form-group">
+                <label for="name">姓名 *</label>
+                <input type="text" id="name" name="name" placeholder="请输入真实姓名" required>
+            </div>
+            <div class="form-group">
+                <label for="email">邮箱 *</label>
+                <input type="email" id="email" name="email" placeholder="请输入常用邮箱" required>
+            </div>
+            <div class="form-group">
+                <label for="phone">手机号 *</label>
+                <input type="text" id="phone" name="phone" placeholder="请输入11位手机号" required>
+                <small style="color: #666; font-size: 12px;">格式：11位手机号，以1开头</small>
+            </div>
+            <div class="form-group">
+                <label for="title">职称 *</label>
+                <input type="text" id="title" name="title" placeholder="请输入职称" required>
+            </div>
+            <div class="form-group">
+                <label for="department">系（部门） *</label>
+                <input type="text" id="department" name="department" placeholder="请输入系（部门）" required>
+            </div>
+            <div class="form-group">
+                <label for="password">设置密码 *</label>
+                <input type="password" id="password" name="password" placeholder="至少8位，包含字母和数字" required>
+                <small style="color: #666; font-size: 12px;">至少8位，包含字母和数字</small>
+            </div>
+            <div class="form-group">
+                <label for="confirm_password">确认密码 *</label>
+                <input type="password" id="confirm_password" name="confirm_password" placeholder="请再次输入密码" required>
+            </div>
+
+            <button type="submit" class="submit-btn">注册</button>
+
+            <div class="link-area">
+                已有账号？<a href="/">返回登录</a>
+            </div>
+        </form>
+
+        <div class="footer-note">© 信息管理系 · 岗位管理系统</div>
+    </div>
+
+    <script>
+        async function registerTeacher() {
+            const teacher_id = document.getElementById("teacher_id").value.trim();
+            const username = document.getElementById("username").value.trim();
+            const name = document.getElementById("name").value.trim();
+            const email = document.getElementById("email").value.trim();
+            const phone = document.getElementById("phone").value.trim();
+            const title = document.getElementById("title").value.trim();
+            const department = document.getElementById("department").value.trim();
+            const password = document.getElementById("password").value;
+            const confirmPassword = document.getElementById("confirm_password").value;
+            const errorMsg = document.getElementById("error-msg");
+
+            errorMsg.style.display = "none";
+            errorMsg.innerText = "";
+
+            // 基础校验
+            if (!teacher_id || !username || !name || !email || !phone || !title || !department || !password || !confirmPassword) {
+                errorMsg.innerText = "请完整填写所有注册信息";
+                errorMsg.style.display = "block";
+                return;
+            }
+            if (password !== confirmPassword) {
+                errorMsg.innerText = "两次输入的密码不一致";
+                errorMsg.style.display = "block";
+                return;
+            }
+
+            // 调用教师注册API
+            try {
+                const resp = await fetch("http://127.0.0.1:5000/api/teacher/auth/teacher/register", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        teacher_id, username, name, email, phone, title, department, password
+                    })
+                });
+
+                const data = await resp.json();
+                if (resp.ok && data.success) {
+                    alert("注册成功！请返回登录页面登录。");
+                    window.location.href = "/";
+                } else {
+                    errorMsg.innerText = data.error || "注册失败，请重试";
+                    errorMsg.style.display = "block";
+                }
+            } catch (err) {
+                console.error(err);
+                errorMsg.innerText = "服务器连接失败，请稍后重试";
+                errorMsg.style.display = "block";
+            }
+        }
+    </script>
+</body>
+</html>

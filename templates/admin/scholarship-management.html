@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>奖学金管理 - 管理员端</title>
+    <link rel="stylesheet" href="/static/common.css">
+</head>
+
+<body>
+
+<!-- 顶部 -->
+<div class="admin-header">
+    <div class="title">信息管理系岗位管理系统 · 管理员端</div>
+    <div>管理员：admin</div>
+</div>
+
+<div class="admin-layout">
+
+    <!-- 侧边栏 -->
+    <div class="admin-sidebar">
+        <div class="admin-sidebar-title">管理员端系统</div>
+        <a href="/admin/dashboard">系统概览</a>
+        <a href="/admin/user-management">用户管理</a>
+        <a href="/admin/position-management">岗位管理</a>
+        <a href="/admin/scholarship-management" class="active">奖学金管理</a>
+        <a href="/admin/system-config">系统配置</a>
+        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+    </div>
+
+    <!-- 内容 -->
+    <div class="content">
+        <div class="page-title">奖学金管理</div>
+
+        <!-- 筛选和操作栏 -->
+        <div class="filter-bar">
+            <input type="text" id="academic-year-filter" placeholder="学年（如：2023-2024）" style="width: 150px;">
+            <input type="text" id="student-id-filter" placeholder="学号">
+            <select id="payment-status-filter">
+                <option value="">全部状态</option>
+                <option value="待发放">待发放</option>
+                <option value="已发放">已发放</option>
+            </select>
+            <button onclick="loadScholarships()">查询</button>
+            <button onclick="showCalculateModal()" style="background-color: #52c41a;">批量计算奖学金</button>
+            <button onclick="showManualModal()" style="background-color: #C90719;">手动调整</button>
+            <button onclick="showBatchPublishModal()" style="background-color: #fa8c16;">批量发放</button>
+            <button onclick="exportScholarships()" style="background-color: #722ed1;">导出记录</button>
+        </div>
+
+        <!-- 奖学金列表 -->
+        <div class="table-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" id="select-all" onchange="toggleSelectAll()"></th>
+                        <th>奖学金ID</th>
+                        <th>学号</th>
+                        <th>学生姓名</th>
+                        <th>专业</th>
+                        <th>学年</th>
+                        <th>岗位名称</th>
+                        <th>基础金额</th>
+                        <th>实际金额</th>
+                        <th>调整金额</th>
+                        <th>发放状态</th>
+                        <th>发放日期</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="scholarships-table-body">
+                    <tr>
+                        <td colspan="13" style="text-align: center; padding: 40px;">加载中...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pagination" id="pagination"></div>
+    </div>
+</div>
+
+<!-- 批量计算奖学金模态框 -->
+<div id="calculate-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: white; padding: 30px; border-radius: 8px; width: 500px;">
+        <h3 style="margin-top: 0;">批量计算奖学金</h3>
+        <div class="form-group">
+            <label>学年 *</label>
+            <input type="text" id="calculate-academic-year" placeholder="如：2024-2025" pattern="\d{4}-\d{4}" required>
+            <small style="color: #666; display: block; margin-top: 5px;">格式：起始年份-终止年份（如：2024-2025），仅支持单个学年</small>
+        </div>
+        <div class="form-group">
+            <label>
+                <input type="checkbox" id="force-update"> 强制更新已存在的记录
+            </label>
+        </div>
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeCalculateModal()" style="padding: 8px 16px; background: #f0f0f0; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px;">取消</button>
+            <button onclick="calculateScholarships()" style="padding: 8px 16px; background: #52c41a; color: white; border: none; border-radius: 4px; cursor: pointer;">计算</button>
+        </div>
+    </div>
+</div>
+
+<!-- 手动调整奖学金模态框 -->
+<div id="manual-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: white; padding: 30px; border-radius: 8px; width: 500px;">
+        <h3 style="margin-top: 0;">手动调整奖学金</h3>
+        <div class="form-group">
+            <label>学号 *</label>
+            <input type="text" id="manual-student-id" required>
+        </div>
+        <div class="form-group">
+            <label>学年 *</label>
+            <input type="text" id="manual-academic-year" placeholder="如：2023-2024" required>
+        </div>
+        <div class="form-group">
+            <label>总金额 *</label>
+            <input type="number" id="manual-total-amount" step="0.01" required>
+        </div>
+        <div class="form-group">
+            <label>调整金额</label>
+            <input type="number" id="manual-adjustment-amount" step="0.01" value="0">
+        </div>
+        <div class="form-group">
+            <label>调整原因</label>
+            <textarea id="manual-adjustment-reason" rows="3"></textarea>
+        </div>
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeManualModal()" style="padding: 8px 16px; background: #f0f0f0; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px;">取消</button>
+            <button onclick="submitManualAdjustment()" style="padding: 8px 16px; background: #C90719; color: white; border: none; border-radius: 4px; cursor: pointer;">提交</button>
+        </div>
+    </div>
+</div>
+
+<!-- 批量发放模态框 -->
+<div id="batch-publish-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: white; padding: 30px; border-radius: 8px; width: 500px;">
+        <h3 style="margin-top: 0;">批量确认发放</h3>
+        <div class="form-group">
+            <label>发放日期</label>
+            <input type="date" id="batch-payment-date">
+        </div>
+        <div class="form-group">
+            <label>发放备注</label>
+            <textarea id="batch-payment-note" rows="3"></textarea>
+        </div>
+        <div style="text-align: right; margin-top: 20px;">
+            <button onclick="closeBatchPublishModal()" style="padding: 8px 16px; background: #f0f0f0; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px;">取消</button>
+            <button onclick="submitBatchPublish()" style="padding: 8px 16px; background: #52c41a; color: white; border: none; border-radius: 4px; cursor: pointer;">确认发放</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+    let currentPage = 1;
+    let totalPages = 1;
+    let selectedIds = [];
+    let isInitialized = false;
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        if (isInitialized) {
+            return; // 防止重复初始化
+        }
+        isInitialized = true;
+        
+        try {
+            const isAuthenticated = await checkAuth('admin');
+            if (!isAuthenticated) {
+                return;
+            }
+            await loadScholarships();
+        } catch (err) {
+            console.error('initPage error:', err);
+            // 不显示alert，避免重复弹窗
+        }
+    }
+
+    // 加载奖学金列表
+    async function loadScholarships(page = 1) {
+        currentPage = page;
+        const academicYear = document.getElementById('academic-year-filter').value.trim();
+        const studentId = document.getElementById('student-id-filter').value.trim();
+        const paymentStatus = document.getElementById('payment-status-filter').value;
+
+        try {
+            let url = `/api/admin/scholarships?page=${page}&page_size=20`;
+            if (academicYear) url += `&academic_year=${encodeURIComponent(academicYear)}`;
+            if (studentId) url += `&student_id=${encodeURIComponent(studentId)}`;
+            if (paymentStatus) url += `&payment_status=${encodeURIComponent(paymentStatus)}`;
+
+            const data = await safeApiCall(url, {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                // 只在非认证错误时显示alert
+                if (data?.code !== 'INVALID_TOKEN' && data?.code !== 'TOKEN_EXPIRED' && data?.code !== 'MISSING_TOKEN') {
+                    const tbody = document.getElementById('scholarships-table-body');
+                    tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 40px; color: #999;">' + (data?.error || '获取奖学金列表失败') + '</td></tr>';
+                }
+                return;
+            }
+
+            const scholarships = data.data.scholarships;
+            const pagination = data.data.pagination;
+            totalPages = pagination.total_pages;
+
+            const tbody = document.getElementById('scholarships-table-body');
+            tbody.innerHTML = '';
+
+            if (scholarships.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; padding: 40px;">暂无奖学金数据</td></tr>';
+                renderPagination();
+                return;
+            }
+
+            scholarships.forEach(sch => {
+                const statusClass = sch.payment_status === '已发放' ? 'published' : 'pending';
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><input type="checkbox" class="scholarship-checkbox" value="${sch.scholarship_id}" onchange="updateSelectedIds()"></td>
+                    <td>${sch.scholarship_id || '-'}</td>
+                    <td>${sch.student_id || '-'}</td>
+                    <td>${sch.student_name || '-'}</td>
+                    <td>${sch.major || '-'}</td>
+                    <td>${sch.academic_year || '-'}</td>
+                    <td>${sch.position_name || '-'}</td>
+                    <td>¥${(parseFloat(sch.base_amount) || 0).toFixed(2)}</td>
+                    <td>¥${(parseFloat(sch.actual_amount) || 0).toFixed(2)}</td>
+                    <td>¥${(parseFloat(sch.adjustment_amount) || 0).toFixed(2)}</td>
+                    <td><span class="status ${statusClass}">${sch.payment_status || '待发放'}</span></td>
+                    <td>${sch.payment_date || '-'}</td>
+                    <td>
+                        ${sch.payment_status === '待发放' ? `
+                            <button class="action-btn btn-approve" onclick="publishSingleScholarship(${sch.scholarship_id})">确认发放</button>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            renderPagination();
+            // 延迟更新选中ID，确保DOM已渲染
+            setTimeout(() => {
+                updateSelectedIds();
+            }, 100);
+
+        } catch (err) {
+            console.error(err);
+            if (err.message && !err.message.includes('checkAuth')) {
+                alert("获取奖学金列表失败：" + (err.message || '未知错误'));
+            }
+        }
+    }
+
+    // 渲染分页
+    function renderPagination() {
+        const pagination = document.getElementById('pagination');
+        if (totalPages <= 1) {
+            pagination.innerHTML = '';
+            return;
+        }
+
+        let html = '';
+        if (currentPage > 1) {
+            html += `<button onclick="loadScholarships(${currentPage - 1})">上一页</button>`;
+        }
+        for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) {
+            html += `<button ${i === currentPage ? 'class="active"' : ''} onclick="loadScholarships(${i})">${i}</button>`;
+        }
+        if (currentPage < totalPages) {
+            html += `<button onclick="loadScholarships(${currentPage + 1})">下一页</button>`;
+        }
+        pagination.innerHTML = html;
+    }
+
+    // 全选/取消全选
+    function toggleSelectAll() {
+        const selectAll = document.getElementById('select-all');
+        const checkboxes = document.querySelectorAll('.scholarship-checkbox');
+        checkboxes.forEach(cb => {
+            cb.checked = selectAll.checked;
+        });
+        updateSelectedIds();
+    }
+
+    // 更新选中的ID列表
+    function updateSelectedIds() {
+        try {
+            const checkboxes = document.querySelectorAll('.scholarship-checkbox:checked');
+            selectedIds = Array.from(checkboxes).map(cb => {
+                const val = parseInt(cb.value);
+                return isNaN(val) ? null : val;
+            }).filter(id => id !== null);
+            
+            // 更新全选状态
+            const selectAll = document.getElementById('select-all');
+            if (selectAll) {
+                const allCheckboxes = document.querySelectorAll('.scholarship-checkbox');
+                selectAll.checked = allCheckboxes.length > 0 && selectedIds.length === allCheckboxes.length;
+            }
+        } catch (err) {
+            // 静默处理错误，避免弹窗
+            console.error('updateSelectedIds error:', err);
+        }
+    }
+
+    // 显示批量计算模态框
+    function showCalculateModal() {
+        document.getElementById('calculate-modal').style.display = 'flex';
+    }
+
+    // 关闭批量计算模态框
+    function closeCalculateModal() {
+        document.getElementById('calculate-modal').style.display = 'none';
+        document.getElementById('calculate-academic-year').value = '';
+        document.getElementById('force-update').checked = false;
+    }
+
+    // 批量计算奖学金
+    async function calculateScholarships() {
+        const academicYear = document.getElementById('calculate-academic-year').value.trim();
+        const forceUpdate = document.getElementById('force-update').checked;
+
+        // 验证学年格式：必须是XXXX-XXXX格式，且起始年份+1等于终止年份
+        if (!academicYear) {
+            alert('请输入学年');
+            return;
+        }
+
+        const yearPattern = /^(\d{4})-(\d{4})$/;
+        const match = academicYear.match(yearPattern);
+        if (!match) {
+            alert('学年格式错误，需为XXXX-XXXX（如：2024-2025）');
+            return;
+        }
+
+        const startYear = parseInt(match[1]);
+        const endYear = parseInt(match[2]);
+
+        // 验证学年跨度：必须是连续的两年（起始年份+1 = 终止年份）
+        if (endYear !== startYear + 1) {
+            alert('学年跨度错误，仅支持单个学年（起始年份+1 = 终止年份，如：2024-2025）');
+            return;
+        }
+
+        try {
+            const result = await safeApiCall('/api/admin/scholarships/calculate', {
+                method: 'POST',
+                body: JSON.stringify({
+                    academic_year: academicYear,
+                    force_update: forceUpdate
+                })
+            });
+
+            if (result && result.success) {
+                const data = result.data;
+                alert(`计算完成！\n新增：${data.new_count}条\n更新：${data.update_count}条\n跳过：${data.skip_count}条`);
+                closeCalculateModal();
+                loadScholarships(currentPage);
+            } else {
+                alert(result?.error || '计算失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("计算失败，请稍后重试");
+        }
+    }
+
+    // 显示手动调整模态框
+    function showManualModal() {
+        const modal = document.getElementById('manual-modal');
+        modal.style.display = 'flex';
+    }
+
+    // 关闭手动调整模态框
+    function closeManualModal() {
+        document.getElementById('manual-modal').style.display = 'none';
+        document.getElementById('manual-student-id').value = '';
+        document.getElementById('manual-academic-year').value = '';
+        document.getElementById('manual-total-amount').value = '';
+        document.getElementById('manual-adjustment-amount').value = '0';
+        document.getElementById('manual-adjustment-reason').value = '';
+    }
+
+    // 提交手动调整
+    async function submitManualAdjustment() {
+        const studentId = document.getElementById('manual-student-id').value.trim();
+        const academicYear = document.getElementById('manual-academic-year').value.trim();
+        const totalAmount = parseFloat(document.getElementById('manual-total-amount').value);
+        const adjustmentAmount = parseFloat(document.getElementById('manual-adjustment-amount').value) || 0;
+        const adjustmentReason = document.getElementById('manual-adjustment-reason').value.trim();
+
+        if (!studentId || !academicYear || !totalAmount) {
+            alert('请填写所有必填项');
+            return;
+        }
+
+        if (academicYear.length !== 9 || !academicYear.includes('-')) {
+            alert('学年格式错误，需为XXXX-XXXX（如：2023-2024）');
+            return;
+        }
+
+        try {
+            const result = await safeApiCall('/api/admin/scholarships/manual', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    student_id: studentId,
+                    academic_year: academicYear,
+                    total_amount: totalAmount,
+                    adjustment_amount: adjustmentAmount,
+                    adjustment_reason: adjustmentReason
+                })
+            });
+
+            if (result && result.success) {
+                alert('手动调整成功！');
+                closeManualModal();
+                loadScholarships(currentPage);
+            } else {
+                alert(result?.error || '调整失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("调整失败，请稍后重试");
+        }
+    }
+
+    // 单条确认发放
+    async function publishSingleScholarship(scholarshipId) {
+        if (!confirm('确定要确认发放该奖学金吗？')) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/admin/scholarships/${scholarshipId}/publish`, {
+                method: 'PUT',
+                body: JSON.stringify({})
+            });
+
+            if (result && result.success) {
+                alert('确认发放成功！');
+                loadScholarships(currentPage);
+            } else {
+                alert(result?.error || '发放失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("发放失败，请稍后重试");
+        }
+    }
+
+    // 显示批量发放模态框
+    function showBatchPublishModal() {
+        if (selectedIds.length === 0) {
+            alert('请先选择要发放的奖学金记录');
+            return;
+        }
+        const modal = document.getElementById('batch-publish-modal');
+        modal.style.display = 'flex';
+    }
+
+    // 关闭批量发放模态框
+    function closeBatchPublishModal() {
+        document.getElementById('batch-publish-modal').style.display = 'none';
+        document.getElementById('batch-payment-date').value = '';
+        document.getElementById('batch-payment-note').value = '';
+    }
+
+    // 提交批量发放
+    async function submitBatchPublish() {
+        const paymentDate = document.getElementById('batch-payment-date').value;
+        const paymentNote = document.getElementById('batch-payment-note').value.trim();
+
+        try {
+            const result = await safeApiCall('/api/admin/scholarships/batch-publish', {
+                method: 'PUT',
+                body: JSON.stringify({
+                    scholarship_ids: selectedIds,
+                    payment_date: paymentDate || null,
+                    payment_note: paymentNote
+                })
+            });
+
+            if (result && result.success) {
+                const data = result.data;
+                alert(`批量发放完成！\n成功：${data.success_count}条\n失败：${data.failed_count}条`);
+                closeBatchPublishModal();
+                selectedIds = [];
+                loadScholarships(currentPage);
+            } else {
+                alert(result?.error || '批量发放失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("批量发放失败，请稍后重试");
+        }
+    }
+
+    // 导出奖学金记录
+    async function exportScholarships() {
+        // 优先使用选中的记录ID
+        if (selectedIds.length > 0) {
+            // 导出选中的记录
+            try {
+                const token = getToken();
+                const response = await fetch('/api/admin/scholarships/export', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        scholarship_ids: selectedIds
+                    })
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const downloadUrl = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = downloadUrl;
+                    a.download = `奖学金数据_${new Date().toISOString().split('T')[0]}.xlsx`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(downloadUrl);
+                    alert('导出成功！');
+                    selectedIds = [];
+                    loadScholarships(currentPage);
+                } else {
+                    const data = await response.json();
+                    alert(data?.error || '导出失败');
+                }
+            } catch (err) {
+                console.error(err);
+                alert("导出失败，请稍后重试");
+            }
+        } else {
+            // 如果没有选中记录，提示用户
+            alert('请先勾选要导出的奖学金记录');
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>
+

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>个人中心 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <style>
+        /* 页面特定样式 */
+        td.label {
+            width: 160px;
+            color: #555;
+            background-color: #fafafa;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li class="active">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">个人中心</div>
+
+        <!-- 基本信息 -->
+        <div class="card">
+            <div class="card-title">基本信息</div>
+            <table id="basic-info-table">
+                <tr>
+                    <td class="label">工号</td>
+                    <td id="teacher-id">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">姓名</td>
+                    <td id="teacher-name">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">职称</td>
+                    <td id="title">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">所在院系</td>
+                    <td id="department">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">邮箱</td>
+                    <td id="email">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">手机号</td>
+                    <td id="phone">加载中...</td>
+                </tr>
+                <tr>
+                    <td class="label">办公室电话</td>
+                    <td id="office-phone">加载中...</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- 修改信息 -->
+        <div class="card">
+            <div class="card-title">修改信息</div>
+            <p style="font-size:14px;color:#666;">
+                可修改邮箱、手机号、办公室电话等信息。
+            </p>
+            <button class="btn" onclick="showEditModal()">修改个人信息</button>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    window.currentProfileData = null; // 用于存储当前个人信息，方便编辑
+
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadProfile();
+    }
+
+    // 加载个人信息
+    async function loadProfile() {
+        try {
+            const result = await safeApiCall('/api/teacher/profile', {
+                method: 'GET'
+            });
+
+            if (result && result.success) {
+                window.currentProfileData = result; // 存储数据
+                const userInfo = result.data.user_info;
+                const teacherInfo = result.data.teacher_info;
+
+                document.getElementById('teacher-id').textContent = teacherInfo.teacher_id || '-';
+                document.getElementById('teacher-name').textContent = teacherInfo.name || '-';
+                document.getElementById('title').textContent = teacherInfo.title || '-';
+                document.getElementById('department').textContent = teacherInfo.department || '-';
+                document.getElementById('email').textContent = userInfo.email || '-';
+                document.getElementById('phone').textContent = userInfo.phone || '-';
+                document.getElementById('office-phone').textContent = teacherInfo.office_phone || '-';
+            } else {
+                alert(result?.error || "获取个人信息失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("获取个人信息失败");
+        }
+    }
+
+    function closeEditModal() {
+        const modal = document.getElementById('edit-modal');
+        if (modal) {
+            modal.remove();
+        }
+    }
+
+    // 显示修改信息模态框
+    function showEditModal() {
+        // 先获取当前信息
+        loadProfile().then(() => {
+            // 创建模态框
+            const modal = document.createElement('div');
+            modal.id = 'edit-modal';
+            modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:flex;align-items:center;justify-content:center;';
+            modal.innerHTML = `
+                <div style="background:white;padding:30px;border-radius:8px;width:500px;max-width:90%;max-height:90vh;overflow-y:auto;">
+                    <h2 style="margin-top:0;">修改个人信息</h2>
+                    <form id="edit-profile-form">
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;">邮箱：</label>
+                            <input type="email" id="edit-email" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;">手机号：</label>
+                            <input type="tel" id="edit-phone" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;">办公室电话：</label>
+                            <input type="tel" id="edit-office-phone" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" placeholder="可选">
+                        </div>
+                        <div style="display:flex;gap:10px;justify-content:flex-end;">
+                            <button type="button" onclick="closeEditModal()" style="padding:8px 20px;border:1px solid #ddd;background:white;border-radius:4px;cursor:pointer;">取消</button>
+                            <button type="submit" style="padding:8px 20px;border:none;background:#C90719;color:white;border-radius:4px;cursor:pointer;">保存</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            // 填充当前值
+            const profileData = window.currentProfileData;
+            if (profileData && profileData.data) {
+                document.getElementById('edit-email').value = profileData.data.user_info.email || '';
+                document.getElementById('edit-phone').value = profileData.data.user_info.phone || '';
+                document.getElementById('edit-office-phone').value = profileData.data.teacher_info.office_phone || '';
+            }
+            
+            // 提交表单
+            document.getElementById('edit-profile-form').onsubmit = async (e) => {
+                e.preventDefault();
+                const updatedData = {
+                    email: document.getElementById('edit-email').value.trim(),
+                    phone: document.getElementById('edit-phone').value.trim(),
+                    office_phone: document.getElementById('edit-office-phone').value.trim() || null
+                };
+
+                const result = await safeApiCall('/api/teacher/profile', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updatedData)
+                });
+
+                if (result && result.success) {
+                    alert("个人信息更新成功！");
+                    closeEditModal();
+                    loadProfile(); // 重新加载个人信息
+                } else {
+                    alert(result?.error || "个人信息更新失败");
+                }
+            };
+        });
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>
+

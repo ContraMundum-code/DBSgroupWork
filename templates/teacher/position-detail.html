@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>岗位详情 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 详情页特定布局（无侧边栏） */
+        .header {
+            height: 56px;
+            background-color: #003a8f;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            padding: 0 32px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .content {
+            padding: 28px 32px;
+        }
+
+        .detail-card {
+            max-width: 900px;
+        }
+
+        .row {
+            margin-bottom: 14px;
+            font-size: 14px;
+        }
+
+        .label {
+            display: inline-block;
+            width: 120px;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="header">岗位详情</div>
+
+<div class="content">
+    <div class="detail-card" id="position-card">
+        <div style="text-align: center; padding: 40px;">加载中...</div>
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:5000';
+
+    // 从URL获取岗位ID
+    function getPositionIdFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('id');
+    }
+
+    // 加载岗位详情
+    async function loadPositionDetail() {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        const positionId = getPositionIdFromUrl();
+        if (!positionId) {
+            alert("岗位ID不存在");
+            window.location.href = "/teacher/positions";
+            return;
+        }
+
+        try {
+            // 从岗位列表中查找该岗位
+            const res = await fetch(`${API_BASE}/api/teacher/positions?page_size=100`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const data = await res.json();
+
+            if (!data.success) {
+                alert(data.error || '获取岗位详情失败');
+                window.location.href = "/teacher/positions";
+                return;
+            }
+
+            const position = data.data.positions.find(p => p.position_id === positionId);
+            if (!position) {
+                alert("岗位不存在");
+                window.location.href = "/teacher/positions";
+                return;
+            }
+
+            const card = document.getElementById('position-card');
+            const appliedCount = position.total_applications || 0;
+            const passedCount = position.passed_applications || 0;
+
+            card.innerHTML = `
+                <h2>${position.position_name || '-'}</h2>
+
+                <div class="row"><span class="label">岗位类型：</span>${position.position_type || '-'}</div>
+                <div class="row"><span class="label">学年：</span>${position.academic_year || '-'}</div>
+                <div class="row"><span class="label">招募人数：</span>${position.required_count || 0} 人</div>
+                <div class="row"><span class="label">已申请人数：</span>${appliedCount}（已通过：${passedCount}）</div>
+                <div class="row"><span class="label">工作量要求：</span>${position.workload_requirement || 0} 小时</div>
+                <div class="row"><span class="label">奖学金金额：</span>¥${position.salary_amount || 0}</div>
+                <div class="row"><span class="label">岗位状态：</span>${position.publish_status || '-'}</div>
+                <div class="row"><span class="label">发布时间：</span>${position.publish_time || '-'}</div>
+
+                <div class="row"><span class="label">岗位描述：</span></div>
+                <div class="row">${position.description || '暂无描述'}</div>
+
+                <div class="row"><span class="label">申请要求：</span></div>
+                <div class="row">${position.requirements || '暂无要求'}</div>
+
+                <div class="row"><span class="label">联系方式：</span></div>
+                <div class="row">${position.contact_info || '暂无联系方式'}</div>
+
+                <button class="back-btn" onclick="location.href='/teacher/positions'">返回列表</button>
+            `;
+
+        } catch (err) {
+            console.error(err);
+            alert("获取岗位详情失败");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadPositionDetail);
+</script>
+
+</body>
+</html>

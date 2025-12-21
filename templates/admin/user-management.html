@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>用户管理 - 管理员端</title>
+    <link rel="stylesheet" href="/static/common.css">
+</head>
+
+<body>
+
+<!-- 顶部 -->
+<div class="admin-header">
+    <div class="title">信息管理系岗位管理系统 · 管理员端</div>
+    <div>管理员：admin</div>
+</div>
+
+<div class="admin-layout">
+
+    <!-- 侧边栏 -->
+    <div class="admin-sidebar">
+        <div class="admin-sidebar-title">管理员端系统</div>
+        <a href="/admin/dashboard">系统概览</a>
+        <a href="/admin/user-management" class="active">用户管理</a>
+        <a href="/admin/position-management">岗位管理</a>
+        <a href="/admin/scholarship-management">奖学金管理</a>
+        <a href="/admin/system-config">系统配置</a>
+        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+    </div>
+
+    <!-- 内容 -->
+    <div class="content">
+        <div class="page-title">用户管理</div>
+
+        <!-- 筛选 -->
+        <div class="filter-bar">
+            <select id="user-type-filter">
+                <option value="">全部角色</option>
+                <option value="student">学生</option>
+                <option value="teacher">教师</option>
+                <option value="admin">管理员</option>
+            </select>
+
+            <input type="text" id="username-filter" placeholder="请输入用户名">
+
+            <select id="active-filter">
+                <option value="">全部状态</option>
+                <option value="1">正常</option>
+                <option value="0">已冻结</option>
+            </select>
+
+            <button onclick="loadUsers()">查询</button>
+            <button onclick="showCreateTeacherForm()" style="background-color: #52c41a;">创建教师账号</button>
+        </div>
+
+        <!-- 表格 -->
+        <table>
+            <thead>
+                <tr>
+                    <th>用户ID</th>
+                    <th>姓名</th>
+                    <th>角色</th>
+                    <th>用户名</th>
+                    <th>邮箱</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+
+            <tbody id="users-table-body">
+                <tr><td colspan="7" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+
+        <!-- 创建教师表单模态框 -->
+        <div id="create-teacher-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000;">
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 30px; border-radius: 8px; width: 600px; max-height: 80vh; overflow-y: auto;">
+                <h3>创建教师账号</h3>
+                <form id="create-teacher-form" onsubmit="createTeacher(event)">
+                    <div style="margin-bottom: 15px;">
+                        <label>教师工号（T001格式）：</label>
+                        <input type="text" id="teacher-id" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>用户名：</label>
+                        <input type="text" id="teacher-username" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>密码（至少8位，包含字母和数字）：</label>
+                        <input type="password" id="teacher-password" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>姓名：</label>
+                        <input type="text" id="teacher-name" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>邮箱：</label>
+                        <input type="email" id="teacher-email" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>手机号：</label>
+                        <input type="text" id="teacher-phone" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>职称：</label>
+                        <input type="text" id="teacher-title" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>院系：</label>
+                        <input type="text" id="teacher-department" required style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="margin-bottom: 15px;">
+                        <label>办公室电话（可选）：</label>
+                        <input type="text" id="teacher-office-phone" style="width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px;">
+                    </div>
+                    <div style="text-align: right;">
+                        <button type="button" onclick="hideCreateTeacherForm()" style="padding: 8px 16px; margin-right: 10px; background: #f0f0f0; border: none; border-radius: 4px; cursor: pointer;">取消</button>
+                        <button type="submit" style="padding: 8px 16px; background: #C90719; color: white; border: none; border-radius: 4px; cursor: pointer;">创建</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 用户详情模态框 -->
+        <div id="user-detail-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000;">
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 30px; border-radius: 8px; width: 700px; max-height: 80vh; overflow-y: auto;">
+                <h3 id="user-detail-title" style="margin-top: 0;">用户详情</h3>
+                <div id="user-detail-content">
+                    <div style="text-align: center; padding: 40px;">加载中...</div>
+                </div>
+                <div style="text-align: right; margin-top: 20px;">
+                    <button onclick="closeUserDetailModal()" style="padding: 8px 16px; background: #f0f0f0; border: none; border-radius: 4px; cursor: pointer;">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('admin');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadUsers();
+    }
+
+    // 加载用户列表
+    async function loadUsers() {
+        const userType = document.getElementById('user-type-filter').value;
+        const username = document.getElementById('username-filter').value.trim();
+        const active = document.getElementById('active-filter').value;
+
+        try {
+            let url = `/api/admin/users?page_size=50`;
+            if (userType) url += `&user_type=${userType}`;
+            if (username) url += `&username=${username}`;
+            if (active !== '') url += `&active=${active}`;
+
+            const data = await safeApiCall(url, {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                alert(data?.error || '获取用户列表失败');
+                return;
+            }
+
+            const tbody = document.getElementById('users-table-body');
+            tbody.innerHTML = '';
+
+            if (data.data.users.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;">暂无用户数据</td></tr>';
+                return;
+            }
+
+            data.data.users.forEach(user => {
+                const userInfo = user.user_info;
+                const studentInfo = user.student_info;
+                const teacherInfo = user.teacher_info;
+                
+                const name = studentInfo?.name || teacherInfo?.name || '未知';
+                const displayId = studentInfo?.student_id || teacherInfo?.teacher_id || userInfo.user_id;
+                const statusClass = userInfo.active ? 'active' : 'disabled';
+                const statusText = userInfo.active ? '正常' : '已冻结';
+                const canOperate = userInfo.user_type !== 'admin'; // 管理员不能操作自己
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${userInfo.user_id}</td>
+                    <td>${name}</td>
+                    <td>${userInfo.user_type === 'student' ? '学生' : (userInfo.user_type === 'teacher' ? '教师' : '管理员')}</td>
+                    <td>${userInfo.username || '-'}</td>
+                    <td>${userInfo.email || '-'}</td>
+                    <td><span class="status ${statusClass}">${statusText}</span></td>
+                    <td>
+                        <button class="action-btn btn-view" onclick="viewUserDetail(${userInfo.user_id}, '${userInfo.user_type}')">查看</button>
+                        ${canOperate ? `
+                            ${userInfo.active ? `
+                                <button class="action-btn btn-disable" onclick="updateUserStatus(${userInfo.user_id}, 0)">冻结</button>
+                            ` : `
+                                <button class="action-btn btn-enable" onclick="updateUserStatus(${userInfo.user_id}, 1)">解冻</button>
+                            `}
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取用户列表失败");
+        }
+    }
+
+    // 更新用户状态
+    async function updateUserStatus(userId, active) {
+        const action = active === 1 ? '解冻' : '冻结';
+        if (!confirm(`确定要${action}该用户吗？`)) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/admin/users/${userId}/status`, {
+                method: 'PUT',
+                body: JSON.stringify({ active: active })
+            });
+
+            if (result && result.success) {
+                alert(`用户已${action}！`);
+                loadUsers(); // 重新加载列表
+            } else {
+                alert(result?.error || "操作失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("操作失败，请稍后重试");
+        }
+    }
+
+    // 显示创建教师表单
+    function showCreateTeacherForm() {
+        document.getElementById('create-teacher-modal').style.display = 'block';
+    }
+
+    // 隐藏创建教师表单
+    function hideCreateTeacherForm() {
+        document.getElementById('create-teacher-modal').style.display = 'none';
+        document.getElementById('create-teacher-form').reset();
+    }
+
+    // 创建教师
+    async function createTeacher(event) {
+        event.preventDefault();
+
+        const formData = {
+            teacher_id: document.getElementById('teacher-id').value.trim(),
+            username: document.getElementById('teacher-username').value.trim(),
+            password: document.getElementById('teacher-password').value,
+            name: document.getElementById('teacher-name').value.trim(),
+            email: document.getElementById('teacher-email').value.trim(),
+            phone: document.getElementById('teacher-phone').value.trim(),
+            title: document.getElementById('teacher-title').value.trim(),
+            department: document.getElementById('teacher-department').value.trim(),
+            office_phone: document.getElementById('teacher-office-phone').value.trim()
+        };
+
+        try {
+            const result = await safeApiCall('/api/admin/teachers', {
+                method: 'POST',
+                body: JSON.stringify(formData)
+            });
+
+            if (result && result.success) {
+                alert("教师账号创建成功！\n用户名：" + formData.username + "\n密码：" + formData.password);
+                hideCreateTeacherForm();
+                loadUsers(); // 重新加载列表
+            } else {
+                alert(result?.error || "创建失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("创建失败，请稍后重试");
+        }
+    }
+
+    // 查看用户详情
+    async function viewUserDetail(userId, userType) {
+        const modal = document.getElementById('user-detail-modal');
+        const content = document.getElementById('user-detail-content');
+        const title = document.getElementById('user-detail-title');
+        modal.style.display = 'block';
+        content.innerHTML = '<div style="text-align: center; padding: 40px;">加载中...</div>';
+        
+        try {
+            const data = await safeApiCall(`/api/admin/users/${userId}`, {
+                method: 'GET'
+            });
+            
+            if (!data.success) {
+                alert(data.error || '获取用户详情失败');
+                closeUserDetailModal();
+                return;
+            }
+            
+            const userInfo = data.data.user_info;
+            const studentInfo = data.data.student_info;
+            const teacherInfo = data.data.teacher_info;
+            
+            let html = '<div style="font-size: 14px;">';
+            
+            // 基本信息
+            html += '<div style="margin-bottom: 20px;"><h4 style="margin-bottom: 10px; color: #003a8f;">基本信息</h4>';
+            html += `<div style="margin-bottom: 8px;"><strong>用户ID：</strong>${userInfo.user_id}</div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>用户名：</strong>${userInfo.username || '-'}</div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>角色：</strong>${userInfo.user_type === 'student' ? '学生' : (userInfo.user_type === 'teacher' ? '教师' : '管理员')}</div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>邮箱：</strong>${userInfo.email || '-'}</div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>手机号：</strong>${userInfo.phone || '-'}</div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>状态：</strong><span class="status ${userInfo.active ? 'active' : 'disabled'}">${userInfo.active ? '正常' : '已冻结'}</span></div>`;
+            html += `<div style="margin-bottom: 8px;"><strong>注册时间：</strong>${userInfo.created_at || '-'}</div>`;
+            html += `<div><strong>最后登录：</strong>${userInfo.last_login || '从未登录'}</div>`;
+            html += '</div>';
+            
+            // 学生信息
+            if (studentInfo) {
+                html += '<div style="margin-bottom: 20px;"><h4 style="margin-bottom: 10px; color: #003a8f;">学生信息</h4>';
+                html += `<div style="margin-bottom: 8px;"><strong>学号：</strong>${studentInfo.student_id || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>姓名：</strong>${studentInfo.name || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>入学年份：</strong>${studentInfo.enrollment_year || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>专业：</strong>${studentInfo.major || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>性别：</strong>${studentInfo.gender_display || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>当前GPA：</strong>${studentInfo.current_gpa || '0.0'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>综合成绩：</strong>${studentInfo.comprehensive_score || '0.0'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>档案转移状态：</strong>${studentInfo.archive_transferred ? '已转移' : '未转移'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>是否全日制：</strong>${studentInfo.is_full_time ? '是' : '否'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>学生状态：</strong>${studentInfo.student_status || '-'}</div>`;
+                if (studentInfo.supervisor_name) {
+                    html += `<div><strong>导师：</strong>${studentInfo.supervisor_name || '-'}</div>`;
+                }
+                html += '</div>';
+            }
+            
+            // 教师信息
+            if (teacherInfo) {
+                html += '<div style="margin-bottom: 20px;"><h4 style="margin-bottom: 10px; color: #003a8f;">教师信息</h4>';
+                html += `<div style="margin-bottom: 8px;"><strong>教师工号：</strong>${teacherInfo.teacher_id || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>姓名：</strong>${teacherInfo.name || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>职称：</strong>${teacherInfo.title || '-'}</div>`;
+                html += `<div style="margin-bottom: 8px;"><strong>院系：</strong>${teacherInfo.department || '-'}</div>`;
+                html += `<div><strong>办公室电话：</strong>${teacherInfo.office_phone || '-'}</div>`;
+                html += '</div>';
+            }
+            
+            html += '</div>';
+            content.innerHTML = html;
+            title.textContent = `${userInfo.user_type === 'student' ? '学生' : (userInfo.user_type === 'teacher' ? '教师' : '管理员')}详情`;
+            
+        } catch (err) {
+            console.error(err);
+            alert("获取用户详情失败");
+            closeUserDetailModal();
+        }
+    }
+    
+    // 关闭用户详情模态框
+    function closeUserDetailModal() {
+        document.getElementById('user-detail-modal').style.display = 'none';
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>系统配置 - 管理员端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 页面特定样式 */
+        .config-card {
+            background-color: #fff;
+            border-radius: 6px;
+            padding: 20px 24px;
+            margin-bottom: 20px;
+        }
+
+        .config-card h3 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #003a8f;
+        }
+
+        .form-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .form-row label {
+            width: 140px;
+            font-size: 14px;
+            color: #555;
+        }
+
+        .form-row input,
+        .form-row select {
+            width: 240px;
+            height: 32px;
+            padding: 0 8px;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .save-btn {
+            margin-top: 10px;
+            padding: 6px 18px;
+            background-color: #C90719;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .save-btn:hover {
+            background-color: #A00514;
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- 顶部 -->
+<div class="admin-header">
+    <div class="title">信息管理系岗位管理系统 · 管理员端</div>
+    <div>管理员：admin</div>
+</div>
+
+<div class="admin-layout">
+
+    <!-- 侧边栏 -->
+    <div class="admin-sidebar">
+        <div class="admin-sidebar-title">管理员端系统</div>
+        <a href="/admin/dashboard">系统概览</a>
+        <a href="/admin/user-management">用户管理</a>
+        <a href="/admin/position-management">岗位管理</a>
+        <a href="/admin/scholarship-management">奖学金管理</a>
+        <a href="/admin/system-config" class="active">系统配置</a>
+        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+    </div>
+
+    <!-- 内容 -->
+    <div class="content">
+        <div class="page-title">系统配置</div>
+
+        <!-- 系统参数 -->
+        <div class="config-card">
+            <h3>基础参数设置</h3>
+
+            <div class="form-row">
+                <label>工作量填报截止日期</label>
+                <input type="date" id="config-workload-deadline" value="2025-06-30">
+            </div>
+
+            <div class="form-row">
+                <label>默认岗位招募人数</label>
+                <input type="number" id="config-default-recruit-count" value="1" min="1" max="100">
+            </div>
+
+            <div class="form-row">
+                <label>奖学金核算方式</label>
+                <select id="config-scholarship-method">
+                    <option value="按工作量自动核算">按工作量自动核算</option>
+                    <option value="人工审核">人工审核</option>
+                </select>
+            </div>
+
+            <button class="save-btn" onclick="saveConfig()">保存配置</button>
+        </div>
+
+        <!-- 操作日志 -->
+        <div class="config-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h3 style="margin: 0;">系统操作日志</h3>
+                <div>
+                    <input type="text" id="log-keyword" placeholder="搜索操作人/操作内容" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
+                    <input type="date" id="log-start-date" placeholder="开始日期" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
+                    <input type="date" id="log-end-date" placeholder="结束日期" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
+                    <button onclick="loadLogs()" style="height: 32px; padding: 0 14px; background-color: #C90719; border: none; border-radius: 4px; color: #fff; cursor: pointer; margin-right: 8px;">查询</button>
+                    <button onclick="exportLogs()" style="height: 32px; padding: 0 14px; background-color: #52c41a; border: none; border-radius: 4px; color: #fff; cursor: pointer;">导出日志</button>
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>时间</th>
+                        <th>操作人</th>
+                        <th>操作类型</th>
+                        <th>操作内容</th>
+                        <th>IP地址</th>
+                    </tr>
+                </thead>
+
+                <tbody id="logs-table-body">
+                    <tr><td colspan="5" style="text-align: center; padding: 40px;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+    // 页面加载时检查认证
+    async function initPage() {
+        const isAuthenticated = await checkAuth('admin');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadLogs();
+    }
+
+    // 保存系统配置
+    async function saveConfig() {
+        const workloadDeadline = document.getElementById('config-workload-deadline').value;
+        const defaultRecruitCount = parseInt(document.getElementById('config-default-recruit-count').value);
+        const scholarshipMethod = document.getElementById('config-scholarship-method').value;
+
+        if (!workloadDeadline) {
+            alert('请输入工作量填报截止日期');
+            return;
+        }
+
+        if (!defaultRecruitCount || defaultRecruitCount < 1 || defaultRecruitCount > 100) {
+            alert('默认岗位招募人数必须在1-100之间');
+            return;
+        }
+
+        try {
+            const result = await safeApiCall('/api/admin/config', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    workload_deadline: workloadDeadline,
+                    default_recruit_count: defaultRecruitCount,
+                    scholarship_method: scholarshipMethod
+                })
+            });
+
+            if (result && result.success) {
+                alert('配置保存成功！');
+            } else {
+                alert(result?.error || '保存失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("保存失败，请稍后重试");
+        }
+    }
+
+    // 加载操作日志
+    async function loadLogs() {
+        const keyword = document.getElementById('log-keyword').value.trim();
+        const startDate = document.getElementById('log-start-date').value;
+        const endDate = document.getElementById('log-end-date').value;
+
+        try {
+            let url = `/api/admin/logs?page_size=50`;
+            if (keyword) url += `&username=${encodeURIComponent(keyword)}`;
+            if (startDate) url += `&start_time=${encodeURIComponent(startDate)}`;
+            if (endDate) url += `&end_time=${encodeURIComponent(endDate)}`;
+
+            const data = await safeApiCall(url, {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                alert(data?.error || '获取操作日志失败');
+                return;
+            }
+
+            const tbody = document.getElementById('logs-table-body');
+            tbody.innerHTML = '';
+
+            if (data.data.logs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">暂无操作日志</td></tr>';
+                return;
+            }
+
+            data.data.logs.forEach(log => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${log.operation_time || '-'}</td>
+                    <td>${log.username || log.user_id || '-'}</td>
+                    <td>${log.operation_type || '-'}</td>
+                    <td>${log.operation_desc || '-'}</td>
+                    <td>${log.ip_address || '-'}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取操作日志失败");
+        }
+    }
+
+    // 导出操作日志
+    async function exportLogs() {
+        const keyword = document.getElementById('log-keyword').value.trim();
+        const startDate = document.getElementById('log-start-date').value;
+        const endDate = document.getElementById('log-end-date').value;
+
+        try {
+            let url = `/api/admin/logs/export?`;
+            const params = new URLSearchParams();
+            if (keyword) params.append('username', keyword);
+            if (startDate) params.append('start_time', startDate);
+            if (endDate) params.append('end_time', endDate);
+            url += params.toString();
+
+            const token = getToken();
+            const res = await fetch(url, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+
+            if (!res.ok) {
+                const data = await res.json();
+                alert(data.error || '导出失败');
+                return;
+            }
+
+            // 下载文件
+            const blob = await res.blob();
+            const urlObj = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = urlObj;
+            a.download = `操作日志_${new Date().toISOString().split('T')[0]}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(urlObj);
+
+            alert("日志导出成功！");
+
+        } catch (err) {
+            console.error(err);
+            alert("导出失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

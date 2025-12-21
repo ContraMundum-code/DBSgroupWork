@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>教师端首页 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <style>
+        /* 页面特定样式 */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+        }
+
+        .card-title {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .card-number {
+            font-size: 28px;
+            font-weight: 600;
+            color: #C90719;
+        }
+
+        .quick-actions {
+            margin-top: 30px;
+        }
+
+        .action-btn {
+            display: inline-block;
+            padding: 10px 18px;
+            margin-right: 12px;
+            background-color: #1890ff;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 14px;
+            text-decoration: none;
+        }
+
+        .action-btn:hover {
+            background-color: #1677cc;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li class="active">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">欢迎您，岗位负责人老师</div>
+
+        <!-- 统计卡片 -->
+        <div class="card-grid">
+            <div class="card">
+                <div class="card-title">当前发布岗位</div>
+                <div class="card-number" id="published-positions">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">待审核申请</div>
+                <div class="card-number" id="pending-applications">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">待审核工作量</div>
+                <div class="card-number" id="pending-workloads">0</div>
+            </div>
+        </div>
+
+        <!-- 快捷操作 -->
+        <div class="quick-actions">
+            <a href="/teacher/publish" class="action-btn">发布新岗位</a>
+            <a href="/teacher/applications" class="action-btn">进入申请审核</a>
+            <a href="/teacher/workload-review" class="action-btn">审核工作量</a>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://127.0.0.1:5000';
+
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 加载统计数据
+    async function loadDashboardStats() {
+        const token = localStorage.getItem("access_token");
+        if (!token) {
+            alert("请先登录");
+            window.location.href = "/";
+            return;
+        }
+
+        try {
+            // 获取已发布岗位数
+            const posRes = await fetch(`${API_BASE}/api/teacher/positions?status=已发布&page_size=1`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const posData = await posRes.json();
+            document.getElementById('published-positions').innerText = posData.success ? (posData.data.summary?.published || 0) : 0;
+
+            // 获取待审核申请数
+            const appRes = await fetch(`${API_BASE}/api/teacher/applications?page_size=1`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const appData = await appRes.json();
+            document.getElementById('pending-applications').innerText = appData.success ? (appData.data.pagination?.total || 0) : 0;
+
+            // 获取待审核工作量数
+            const workloadRes = await fetch(`${API_BASE}/api/teacher/workload?page_size=1`, {
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+            const workloadData = await workloadRes.json();
+            document.getElementById('pending-workloads').innerText = workloadData.success ? (workloadData.data.pagination?.total || 0) : 0;
+
+        } catch (err) {
+            console.error(err);
+            // 不显示错误，保持页面正常运行
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadDashboardStats);
+</script>
+
+</body>
+</html>
