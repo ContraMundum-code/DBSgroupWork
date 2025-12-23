@@ -101,13 +101,8 @@ DBSgroupWork/
 │   └── pku_logo.png              # 校徽图片
 ├── uploads/                      # 文件上传目录
 │   └── application/              # 申请附件存储
-├── utils/                        # 工具函数模块
-│   ├── auth_decorators.py        # 认证装饰器
-│   ├── jwt_manager.py            # JWT 管理工具
-│   ├── password.py               # 密码处理工具
-│   └── export.py                 # 数据导出工具
+├── utils/                        # 工具函数模块，本项目暂未用到
 ├── app.py                        # Flask 应用主入口
-├── generate_secret.py            # 密钥生成工具
 └── README.md                     # 项目说明文档
 ```
 
@@ -119,7 +114,7 @@ DBSgroupWork/
 - **`templates/`**：HTML 模板，按角色组织子目录
 - **`static/`**：CSS、JavaScript、图片等静态资源
 - **`uploads/`**：用户上传的文件存储目录
-- **`utils/`**：通用工具函数，包括认证、JWT、导出等
+- **`utils/`**：通用工具函数，暂无内容
 
 ---
 
@@ -425,5 +420,431 @@ Authorization: Bearer <token>
 
 ---
 
-**最后更新**：2025年12月
+**最后更新**：2025年12月24日
+
+
+
+# Peking University Department of Information Management PhD Position Scholarship Management System
+
+## 1. Project Overview
+
+This project is a Flask-based PhD position scholarship management system for managing PhD position applications, scholarship distribution, workload review, and other business processes. The system adopts a non-separated frontend-backend architecture, with Flask providing API interfaces and page rendering on the backend, and native HTML/CSS/JavaScript on the frontend.
+
+### Overall Architecture
+
+- **Backend Framework**: Flask (Python Web Framework)
+- **Database**: MySQL (Local Database)
+- **Authentication**: JWT (JSON Web Token)
+- **Running Mode**: Single-process Flask Development Server
+- **Architecture Pattern**: MVC pattern, using Blueprints to organize routes
+
+The system supports three user roles:
+- **Student**: Position application, scholarship inquiry, workload submission. Existing username: B8888889, password: weitong2018
+- **Teacher**: Position publishing, application review, workload review, scholarship setting. Existing username: T009, password: weitong2018
+- **Administrator**: User management, position management, scholarship management, system configuration, operation logs. Existing username (hardcoded, not stored in database): admin001; password: Admin@123456
+
+---
+
+## 2. Runtime Environment and Dependencies
+
+### Programming Language and Framework
+
+- **Python 3.x**
+- **Flask**: Web Framework
+
+### External Dependencies
+
+The main Python packages required by the project are as follows (recommended to install using `pip install`):
+
+| Package Name | Purpose | Version Requirement |
+|--------------|---------|---------------------|
+| `Flask` | Web Framework Core | - |
+| `Flask-SQLAlchemy` | ORM Database Operations | - |
+| `Flask-JWT-Extended` | JWT Authentication | - |
+| `Flask-CORS` | Cross-Origin Resource Sharing | - |
+| `PyMySQL` | MySQL Database Driver | - |
+| `bcrypt` | Password Encryption | - |
+| `openpyxl` | Excel File Processing | - |
+| `pandas` | Data Processing and Export | - |
+| `PyJWT` | JWT Token Generation and Verification | - |
+| `werkzeug` | File Upload Utility (Built-in Flask) | - |
+
+**Installation Command**:
+```bash
+pip install Flask Flask-SQLAlchemy Flask-JWT-Extended Flask-CORS PyMySQL bcrypt openpyxl pandas PyJWT
+```
+
+---
+
+## 3. Project Directory Structure
+
+```
+DBSgroupWork/
+├── api/                          # API Route Modules
+│   ├── __init__.py
+│   ├── auth.py                   # Authentication Related Interfaces (Login)
+│   ├── student.py                # Student End Interfaces
+│   ├── teacher.py                # Teacher End Interfaces
+│   └── admin.py                  # Administrator End Interfaces
+├── db/                           # Database Module
+│   ├── __init__.py
+│   └── db_connection.py          # Database Connection Configuration
+├── database/                     # Database Files
+│   └── database_export.sql       # Database Initialization SQL File
+├── templates/                    # HTML Template Files
+│   ├── index.html                # Login Page
+│   ├── register_student.html     # Student Registration Page
+│   ├── register_teacher.html     # Teacher Registration Page
+│   ├── student/                  # Student End Pages
+│   │   ├── dashboard.html
+│   │   ├── positions.html
+│   │   ├── position-detail.html
+│   │   ├── applications.html
+│   │   ├── application-detail.html
+│   │   ├── profile.html
+│   │   ├── scholarships.html
+│   │   └── workload.html
+│   ├── teacher/                  # Teacher End Pages
+│   │   ├── dashboard.html
+│   │   ├── positions.html
+│   │   ├── position-detail.html
+│   │   ├── publish.html
+│   │   ├── applications.html
+│   │   ├── application-detail.html
+│   │   ├── workload-review.html
+│   │   ├── workload-detail.html
+│   │   ├── history.html
+│   │   └── profile.html
+│   └── admin/                    # Administrator End Pages
+│       ├── dashboard.html
+│       ├── user-management.html
+│       ├── position-management.html
+│       ├── scholarship-management.html
+│       └── system-config.html
+├── static/                       # Static Resource Files
+│   ├── common.css                # Common Styles
+│   ├── common.js                 # Common Scripts
+│   └── pku_logo.png              # University Logo Image
+├── uploads/                      # File Upload Directory
+│   └── application/              # Application Attachment Storage
+├── utils/                        # Utility Function Module (Not Used in This Project)
+├── app.py                        # Flask Application Main Entry
+└── README.md                     # Project Documentation
+```
+
+### Directory Function Description
+
+- **`api/`**: All API interface routes, divided into three blueprints by role: student, teacher, administrator
+- **`db/`**: Database connection configuration, using PyMySQL and SQLAlchemy
+- **`database/`**: Database initialization SQL file
+- **`templates/`**: HTML templates, organized by role in subdirectories
+- **`static/`**: Static resources such as CSS, JavaScript, images
+- **`uploads/`**: Directory for storing user-uploaded files
+- **`utils/`**: General utility functions, currently empty
+
+---
+
+## 4. API Interface Documentation (Simplified Version)
+
+### Authentication Interface (`/api/auth`)
+
+| Method | URL | Function Description |
+|--------|-----|---------------------|
+| POST | `/api/auth/auth/login` | User Login (Student/Teacher/Administrator) |
+
+### Student End Interface (`/api/student`)
+
+| Method | URL | Function Description |
+|--------|-----|---------------------|
+| POST | `/api/student/auth/student/register` | Student Registration |
+| GET | `/api/student/profile` | Get Student Personal Information |
+| PUT | `/api/student/profile` | Update Student Personal Information |
+| GET | `/api/student/positions` | Get Position List |
+| GET | `/api/student/positions/<position_id>` | Get Position Details |
+| POST | `/api/student/applications` | Submit Position Application |
+| GET | `/api/student/applications` | Get Application List |
+| GET | `/api/student/applications/<application_id>` | Get Application Details |
+| PUT | `/api/student/applications/<application_id>/cancel` | Cancel Application |
+| GET | `/api/student/applications/overview` | Get Application Overview |
+| GET | `/api/student/logs/login` | Get Login Logs |
+| POST | `/api/student/workload` | Submit Workload |
+| GET | `/api/student/workload` | Get Workload List |
+| PUT | `/api/student/workload/<workload_id>` | Update Workload |
+| GET | `/api/student/scholarships` | Get Scholarship List |
+| GET | `/api/student/scholarships/<scholarship_id>` | Get Scholarship Details |
+| POST | `/api/student/scholarships/export` | Export Scholarship Data |
+| POST | `/api/student/upload` | Upload File |
+
+### Teacher End Interface (`/api/teacher`)
+
+| Method | URL | Function Description |
+|--------|-----|---------------------|
+| POST | `/api/teacher/auth/teacher/register` | Teacher Registration |
+| GET | `/api/teacher/profile` | Get Teacher Personal Information |
+| PUT | `/api/teacher/profile` | Update Teacher Personal Information |
+| POST | `/api/teacher/positions` | Create Position |
+| GET | `/api/teacher/positions` | Get Position List |
+| PUT | `/api/teacher/positions/<position_id>` | Update Position Information |
+| POST | `/api/teacher/positions/<position_id>/publish` | Publish Position |
+| POST | `/api/teacher/positions/<position_id>/close` | Close Position |
+| GET | `/api/teacher/students/<student_id>/details` | Get Student Details |
+| GET | `/api/teacher/applications/<application_id>` | Get Application Details |
+| GET | `/api/teacher/applications` | Get Application List |
+| PUT | `/api/teacher/applications/batch-review` | Batch Review Applications |
+| GET | `/api/teacher/workload` | Get Workload List |
+| PUT | `/api/teacher/workload/<workload_id>/review` | Review Workload |
+| POST | `/api/teacher/scholarships/set` | Set Scholarship |
+
+### Administrator End Interface (`/api/admin`)
+
+| Method | URL | Function Description |
+|--------|-----|---------------------|
+| GET | `/api/admin/users` | Get User List |
+| GET | `/api/admin/users/<user_id>` | Get User Details |
+| PUT | `/api/admin/users/<user_id>/status` | Update User Status |
+| POST | `/api/admin/teachers` | Create Teacher Account |
+| POST | `/api/admin/scholarships/calculate` | Calculate Scholarship |
+| PUT | `/api/admin/scholarships/manual` | Manually Set Scholarship |
+| PUT | `/api/admin/scholarships/<scholarship_id>/publish` | Publish Scholarship |
+| PUT | `/api/admin/scholarships/batch-publish` | Batch Publish Scholarship |
+| GET/POST | `/api/admin/scholarships/export` | Export Scholarship Data |
+| GET | `/api/admin/positions` | Get Position List |
+| GET | `/api/admin/positions/<position_id>` | Get Position Details |
+| POST | `/api/admin/positions/<position_id>/publish` | Publish Position |
+| PUT | `/api/admin/positions/<position_id>` | Update Position Information |
+| POST | `/api/admin/positions/<position_id>/close` | Close Position |
+| GET | `/api/admin/scholarships` | Get Scholarship List |
+| GET | `/api/admin/logs` | Get Operation Logs |
+| GET | `/api/admin/logs/export` | Export Operation Logs |
+| GET | `/api/admin/config` | Get System Configuration |
+| PUT | `/api/admin/config` | Update System Configuration |
+
+**Note**: All interfaces requiring authentication must include JWT Token in the request header:
+```
+Authorization: Bearer <token>
+```
+
+---
+
+## 5. Web Entry Instructions
+
+### Project Homepage
+
+- **Login Page**: `http://127.0.0.1:5000/`
+
+### Student End Pages
+
+| Page | URL |
+|------|-----|
+| Student Registration | `http://127.0.0.1:5000/register/student` |
+| Student Dashboard | `http://127.0.0.1:5000/student/dashboard` |
+| Position List | `http://127.0.0.1:5000/student/positions` |
+| Position Details | `http://127.0.0.1:5000/student/position-detail` |
+| My Applications | `http://127.0.0.1:5000/student/applications` |
+| Application Details | `http://127.0.0.1:5000/student/application-detail` |
+| Personal Profile | `http://127.0.0.1:5000/student/profile` |
+| Scholarship Inquiry | `http://127.0.0.1:5000/student/scholarships` |
+| Workload Management | `http://127.0.0.1:5000/student/workload` |
+
+### Teacher End Pages
+
+| Page | URL |
+|------|-----|
+| Teacher Registration | `http://127.0.0.1:5000/register/teacher` |
+| Teacher Dashboard | `http://127.0.0.1:5000/teacher/dashboard` |
+| Position Management | `http://127.0.0.1:5000/teacher/positions` |
+| Position Details | `http://127.0.0.1:5000/teacher/position-detail` |
+| Publish Position | `http://127.0.0.1:5000/teacher/publish` |
+| Application Review | `http://127.0.0.1:5000/teacher/applications` |
+| Application Details | `http://127.0.0.1:5000/teacher/application-detail` |
+| Workload Review | `http://127.0.0.1:5000/teacher/workload-review` |
+| Workload Details | `http://127.0.0.1:5000/teacher/workload-detail` |
+| History | `http://127.0.0.1:5000/teacher/history` |
+| Personal Profile | `http://127.0.0.1:5000/teacher/profile` |
+
+### Administrator End Pages
+
+| Page | URL |
+|------|-----|
+| Administrator Dashboard | `http://127.0.0.1:5000/admin/dashboard` |
+| User Management | `http://127.0.0.1:5000/admin/user-management` |
+| Position Management | `http://127.0.0.1:5000/admin/position-management` |
+| Scholarship Management | `http://127.0.0.1:5000/admin/scholarship-management` |
+| System Configuration | `http://127.0.0.1:5000/admin/system-config` |
+
+---
+
+## 6. Database Instructions
+
+### Database Initialization
+
+**Important Note**: This project currently only supports local operation and requires initializing the database in a local MySQL database.
+
+#### Database File
+
+- **Location**: `database/database_export.sql`
+- **Purpose**: Contains complete database table structure definitions and initial data
+- **Database Name**: `phd_scholarship_system`
+
+#### Initialization Steps
+
+1. **Ensure MySQL Service is Running**
+
+2. **Login to MySQL**:
+   ```bash
+   mysql -u root -p
+   ```
+
+3. **Create Database** (if it doesn't exist):
+   ```sql
+   CREATE DATABASE IF NOT EXISTS phd_scholarship_system CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+   ```
+
+4. **Import SQL File**:
+   ```bash
+   mysql -u root -p phd_scholarship_system < database/database_export.sql
+   ```
+   Or in MySQL command line:
+   ```sql
+   USE phd_scholarship_system;
+   SOURCE database/database_export.sql;
+   ```
+
+5. **Verify Import**:
+   ```sql
+   SHOW TABLES;
+   ```
+
+### Database Connection Configuration
+
+#### Configuration File Locations
+
+Database connection configuration is in two files:
+
+1. **`app.py`** (Lines 20-23):
+   ```python
+   password = "526819wysycyA@"
+   encoded_password = quote(password)
+   app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://root:{encoded_password}@127.0.0.1:3306/phd_scholarship_system"
+   ```
+
+2. **`db/db_connection.py`** (Lines 22-33):
+   ```python
+   return {
+       'host': '127.0.0.1',
+       'port': 3306,
+       'user': 'root',
+       'password': 'zc20050629',
+       'database': 'phd_scholarship_system',
+       ...
+   }
+   ```
+
+#### Configuration Requirements
+
+**⚠️ Important**: Before running the project, you must modify the following configurations to match your local MySQL environment:
+
+- **Username**: Default is `root`, must match your MySQL username
+- **Password**: Must be modified to your MySQL password
+  - Modify the `password` variable on line 20 of `app.py`
+  - Modify the `password` field on line 28 of `db/db_connection.py`
+- **Host**: `127.0.0.1` (Local)
+- **Port**: `3306` (MySQL default port)
+- **Database Name**: `phd_scholarship_system`
+
+**Note**: The password configurations in both files must be consistent, otherwise database connection will fail.
+
+---
+
+## 7. Other Necessary Instructions
+
+### Startup Steps
+
+1. **Install Dependencies**:
+   ```bash
+   pip install Flask Flask-SQLAlchemy Flask-JWT-Extended Flask-CORS PyMySQL bcrypt openpyxl pandas PyJWT
+   ```
+
+2. **Configure Database**:
+   - Modify database connection information in `app.py` and `db/db_connection.py`
+   - Ensure MySQL service is running
+   - Import `database/database_export.sql` to initialize the database
+
+3. **Start Application**:
+   ```bash
+   python app.py
+   ```
+
+4. **Access System**:
+   - Open browser and visit: `http://127.0.0.1:5000`
+
+### Important Notes
+
+#### Port Configuration
+
+- **Default Port**: `5000`
+- **Host Address**: `127.0.0.1` (Local access only)
+- To modify, edit line 187 of `app.py`:
+  ```python
+  app.run(debug=True, host='127.0.0.1', port=5000)
+  ```
+
+#### JWT Configuration
+
+- **Secret Key**: `JWT_SECRET_KEY` on line 30 of `app.py` (must be modified for production environment)
+- **Expiration Time**: 24 hours (86400 seconds)
+- **Token Location**: Request header `Authorization: Bearer <token>`
+
+#### CORS Configuration
+
+- Current configuration allows all cross-origin requests (`CORS(app)`)
+- Production environment should restrict allowed origins
+
+#### File Upload
+
+- **Upload Directory**: `uploads/application/`
+- **Access Path**: `/uploads/<filename>`
+- Ensure `uploads/` directory exists and has write permissions
+
+#### Administrator Account
+
+- **Default Administrator Username**: `admin001`
+- **Default Password**: `Admin@123456`
+- Configuration Location: Lines 10-12 of `api/auth.py`
+
+#### Common Issues
+
+1. **Database Connection Failure**:
+   - Check if MySQL service is running
+   - Verify username, password, and database name are configured correctly
+   - Ensure passwords in both configuration files are consistent
+
+2. **Port Occupied**:
+   - Modify port number in `app.py`
+   - Or close the process occupying port 5000
+
+3. **Import Errors**:
+   - Verify all dependency packages are installed
+   - Check Python version (recommended 3.7+)
+
+4. **File Upload Failure**:
+   - Check if `uploads/` directory exists
+   - Verify directory has write permissions
+
+5. **JWT Token Invalid**:
+   - Check if token has expired (24 hours)
+   - Verify request header format is correct: `Authorization: Bearer <token>`
+
+---
+
+## Project Information
+
+- **Project Name**: Peking University Department of Information Management PhD Position Scholarship Management System
+- **Development Framework**: Flask
+- **Database**: MySQL
+- **Runtime Environment**: Local Development Environment
+
+---
+
+**Last Updated**: December 24, 2025
 
