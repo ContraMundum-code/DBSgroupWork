@@ -2,10 +2,9 @@
 import pymysql
 import logging
 from flask_sqlalchemy import SQLAlchemy
-from flask import current_app
 
 # 创建全局的 db 实例（给Flask-SQLAlchemy用）
-db = SQLAlchemy()
+db = SQLAlchemy()  #本项目目前没有使用orm框架，暂时这个没有被使用
 
 # 设置日志记录
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -105,7 +104,7 @@ def get_db_dict_cursor():
 
 
 # 导出需要的对象
-__all__ = ['db', 'db_connection', 'DatabaseConnection', 'get_db_connection']
+__all__ = [ 'get_db_connection', 'get_db_dict_cursor']
 
 # 如果直接运行，测试连接
 if __name__ == "__main__":

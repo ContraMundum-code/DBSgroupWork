@@ -135,19 +135,15 @@
 
     // 加载已通过的岗位列表（用于工作量提交）
     async function loadApprovedPositions() {
-        const token = localStorage.getItem("access_token");
-        if (!token) return;
-
         try {
-            const res = await fetch(`${API_BASE}/api/student/applications?status=已通过&page_size=100`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/student/applications?status=已通过&page_size=100', {
+                method: 'GET'
             });
-            const data = await res.json();
 
             const positionSelect = document.getElementById('position-id');
             positionSelect.innerHTML = '<option value="">请选择岗位</option>';
 
-            if (data.success && data.data.applications.length > 0) {
+            if (data && data.success && data.data.applications.length > 0) {
                 // 去重，同一个岗位只显示一次
                 const uniquePositions = {};
                 data.data.applications.forEach(app => {
@@ -193,12 +189,6 @@
     // 提交工作量
     async function submitWorkload(event) {
         event.preventDefault();
-        
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            return;
-        }
 
         const positionId = document.getElementById('position-id').value.trim();
         const workDate = document.getElementById('work-date').value;
@@ -210,11 +200,12 @@
             return;
         }
 
+        showLoading('正在提交工作量...');
+        
         try {
-            const res = await fetch(`${API_BASE}/api/student/workload`, {
+            const data = await safeApiCall('/api/student/workload', {
                 method: 'POST',
                 headers: {
-                    'Authorization': 'Bearer ' + token,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
@@ -225,15 +216,17 @@
                 })
             });
 
-            const data = await res.json();
-            if (data.success) {
+            hideLoading();
+            
+            if (data && data.success) {
                 alert("工作量提交成功！");
                 hideSubmitForm();
                 loadWorkloads(); // 重新加载列表
             } else {
-                alert(data.error || "提交失败");
+                alert(data?.error || "提交失败");
             }
         } catch (err) {
+            hideLoading();
             console.error(err);
             alert("提交失败，请稍后重试");
         }
@@ -241,29 +234,19 @@
 
     // 加载工作量列表
     async function loadWorkloads() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
+        const tbody = document.getElementById('workload-table-body');
+        showTableLoading(tbody, 6);
+        
         try {
-            const res = await fetch(`${API_BASE}/api/student/workload?page_size=50`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/student/workload?page_size=50', {
+                method: 'GET'
             });
-            const data = await res.json();
 
-            if (!data.success) {
-                alert(data.error || '获取工作量列表失败');
-                if (data.code === 'INVALID_TOKEN' || data.code === 'TOKEN_EXPIRED') {
-                    localStorage.removeItem("access_token");
-                    window.location.href = "/";
-                }
+            if (!data || !data.success) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取工作量列表失败') + '</td></tr>';
                 return;
             }
 
-            const tbody = document.getElementById('workload-table-body');
             tbody.innerHTML = '';
 
             if (data.data.workloads.length === 0) {
@@ -297,21 +280,14 @@
 
     // 显示重新提交表单
     async function resubmitWorkload(workloadId) {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            return;
-        }
-
         // 获取工作量详情
         try {
-            const res = await fetch(`${API_BASE}/api/student/workload?page_size=100`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/student/workload?page_size=100', {
+                method: 'GET'
             });
-            const data = await res.json();
 
-            if (!data.success) {
-                alert(data.error || '获取工作量信息失败');
+            if (!data || !data.success) {
+                alert(data?.error || '获取工作量信息失败');
                 return;
             }
 
@@ -345,12 +321,6 @@
 
     // 更新工作量（重新提交）
     async function updateWorkload(workloadId) {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            return;
-        }
-
         const workDate = document.getElementById('work-date').value;
         const workHours = parseFloat(document.getElementById('work-hours').value);
         const workContent = document.getElementById('work-content').value.trim();
@@ -361,10 +331,9 @@
         }
 
         try {
-            const res = await fetch(`${API_BASE}/api/student/workload/${workloadId}`, {
+            const data = await safeApiCall(`/api/student/workload/${workloadId}`, {
                 method: 'PUT',
                 headers: {
-                    'Authorization': 'Bearer ' + token,
                     'Content-Type': 'application/json'
                 },
                 body: JSON.stringify({
@@ -374,13 +343,12 @@
                 })
             });
 
-            const data = await res.json();
-            if (data.success) {
+            if (data && data.success) {
                 alert("工作量重新提交成功！");
                 hideSubmitForm();
                 loadWorkloads();
             } else {
-                alert(data.error || "提交失败");
+                alert(data?.error || "提交失败");
             }
         } catch (err) {
             console.error(err);

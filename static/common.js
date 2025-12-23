@@ -10,9 +10,12 @@ function getToken() {
     if (!token) {
         return null;
     }
-    // 清理 token：移除所有空白字符（换行、制表符等）
+    // 清理 token：移除所有空白字符和不可见字符（Windows 兼容性改进）
     // JWT token 是 base64url 编码，由三部分组成，用 '.' 分隔
-    const cleanToken = String(token).replace(/[\r\n\t]/g, '').trim();
+    let cleanToken = String(token)
+        .replace(/[\r\n\t\s]/g, '')  // 移除所有空白字符（包括空格）
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')  // 移除零宽字符（Windows 可能引入）
+        .trim();
     
     // 验证 token 格式（JWT 应该有3个部分，用 '.' 分隔）
     const parts = cleanToken.split('.');
@@ -57,10 +60,21 @@ async function authFetch(url, options = {}) {
         options.headers = {};
     }
     
-    // 清理 token，移除所有空白字符（除了空格）
-    const cleanToken = token.replace(/[\r\n\t]/g, '').trim();
+    // 更彻底地清理 token：移除所有空白字符和不可见字符（Windows 兼容性改进）
+    let cleanToken = String(token)
+        .replace(/[\r\n\t\s]/g, '')  // 移除所有空白字符（包括空格）
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')  // 移除零宽字符（Windows 可能引入）
+        .trim();
     
-    // 设置 Authorization header（确保格式正确：Bearer <token>）
+    // 再次验证 token 格式
+    const parts = cleanToken.split('.');
+    if (parts.length !== 3) {
+        console.error('Invalid JWT token format in authFetch');
+        localStorage.removeItem("access_token");
+        throw new Error('无效的令牌格式');
+    }
+    
+    // 设置 Authorization header（确保格式正确：Bearer <token>，无多余空格）
     options.headers['Authorization'] = 'Bearer ' + cleanToken;
     
     // 调试信息
@@ -69,9 +83,9 @@ async function authFetch(url, options = {}) {
                 'Last 10 chars:', cleanToken.substring(cleanToken.length - 10));
     console.log('authFetch: Authorization header:', options.headers['Authorization'].substring(0, 30) + '...');
     
-    // 如果没有 Content-Type，默认设置为 JSON
+    // 如果没有 Content-Type，默认设置为 JSON（明确指定 charset）
     if (!options.headers['Content-Type'] && options.method && options.method !== 'GET') {
-        options.headers['Content-Type'] = 'application/json';
+        options.headers['Content-Type'] = 'application/json; charset=utf-8';
     }
     
     // 构建完整 URL
@@ -210,6 +224,69 @@ function logout() {
     }
 }
 
+/**
+ * 显示全屏加载提示
+ * @param {string} text 加载提示文本，默认为"加载中..."
+ */
+function showLoading(text = '加载中...') {
+    // 移除已存在的加载提示
+    const existing = document.getElementById('global-loading-overlay');
+    if (existing) {
+        existing.remove();
+    }
+    
+    const overlay = document.createElement('div');
+    overlay.id = 'global-loading-overlay';
+    overlay.className = 'loading-overlay';
+    overlay.innerHTML = `
+        <div class="loading-spinner">
+            <div class="loading-text">${text}</div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+}
+
+/**
+ * 隐藏全屏加载提示
+ */
+function hideLoading() {
+    const overlay = document.getElementById('global-loading-overlay');
+    if (overlay) {
+        overlay.remove();
+    }
+}
+
+/**
+ * 在指定元素中显示内联加载提示
+ * @param {HTMLElement|string} element 目标元素或元素ID
+ * @param {string} text 加载提示文本，默认为"加载中..."
+ * @returns {HTMLElement} 加载提示元素
+ */
+function showInlineLoading(element, text = '加载中...') {
+    const targetEl = typeof element === 'string' ? document.getElementById(element) : element;
+    if (!targetEl) return null;
+    
+    const loadingEl = document.createElement('div');
+    loadingEl.className = 'loading-inline';
+    loadingEl.textContent = text;
+    loadingEl.id = 'inline-loading-' + Date.now();
+    targetEl.innerHTML = '';
+    targetEl.appendChild(loadingEl);
+    return loadingEl;
+}
+
+/**
+ * 在表格tbody中显示加载状态
+ * @param {HTMLElement|string} tbody 表格tbody元素或ID
+ * @param {number} colspan 表格列数
+ */
+function showTableLoading(tbody, colspan = 1) {
+    const targetEl = typeof tbody === 'string' ? document.getElementById(tbody) : tbody;
+    if (!targetEl) return;
+    
+    targetEl.innerHTML = `<tr><td colspan="${colspan}" style="text-align: center; padding: 40px;" class="loading-inline">加载中...</td></tr>`;
+}
+
 // 导出到全局作用域
 if (typeof window !== 'undefined') {
     window.API_BASE = API_BASE;
@@ -219,5 +296,9 @@ if (typeof window !== 'undefined') {
     window.handleApiResponse = handleApiResponse;
     window.safeApiCall = safeApiCall;
     window.logout = logout;
+    window.showLoading = showLoading;
+    window.hideLoading = hideLoading;
+    window.showInlineLoading = showInlineLoading;
+    window.showTableLoading = showTableLoading;
 }
 

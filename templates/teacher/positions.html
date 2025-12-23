@@ -87,17 +87,19 @@
 
     // 加载岗位列表
     async function loadPositions() {
+        const tbody = document.getElementById('positions-table-body');
+        showTableLoading(tbody, 6);
+        
         try {
             const data = await safeApiCall('/api/teacher/positions?page_size=50', {
                 method: 'GET'
             });
 
             if (!data || !data.success) {
-                alert(data?.error || '获取岗位列表失败');
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取岗位列表失败') + '</td></tr>';
                 return;
             }
 
-            const tbody = document.getElementById('positions-table-body');
             tbody.innerHTML = '';
 
             if (data.data.positions.length === 0) {

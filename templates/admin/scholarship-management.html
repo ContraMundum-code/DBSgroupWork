@@ -24,7 +24,7 @@
         <a href="/admin/position-management">岗位管理</a>
         <a href="/admin/scholarship-management" class="active">奖学金管理</a>
         <a href="/admin/system-config">系统配置</a>
-        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+        <a href="/" onclick="event.preventDefault(); if(confirm('确定要退出登录吗？')) { localStorage.removeItem('access_token'); window.location.href='/'; } return false;">退出登录</a>
     </div>
 
     <!-- 内容 -->
@@ -505,11 +505,9 @@
         if (selectedIds.length > 0) {
             // 导出选中的记录
             try {
-                const token = getToken();
-                const response = await fetch('/api/admin/scholarships/export', {
+                const response = await authFetch('/api/admin/scholarships/export', {
                     method: 'POST',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({

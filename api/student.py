@@ -14,6 +14,51 @@ from db.db_connection import get_db_connection, get_db_dict_cursor
 # 学生模块蓝图
 student_bp = Blueprint('student', __name__)
 
+# 导入日志记录函数
+def add_operation_log(user_id, username, operation_type, operation_desc, ip_address):
+    """
+    写入操作日志的工具函数
+    :param user_id: 操作人ID（int）
+    :param username: 操作人用户名（str）
+    :param operation_type: 操作类型（str）
+    :param operation_desc: 操作描述（str）
+    :param ip_address: 操作人IP（str）
+    """
+    conn, cursor = None, None
+    try:
+        conn, cursor = get_db_dict_cursor()
+        cursor.execute("""
+            INSERT INTO operation_log (user_id, username, operation_type, operation_desc, ip_address)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (user_id, username, operation_type, operation_desc, ip_address))
+        conn.commit()
+    except Exception as e:
+        print(f"写入操作日志失败：{e}")
+        traceback.print_exc()
+        if conn:
+            conn.rollback()
+    finally:
+        if cursor:
+            try:
+                cursor.close()
+            except Exception as e:
+                print(f"关闭cursor时出错：{e}")
+        if conn:
+            try:
+                conn.close()
+            except Exception as e:
+                print(f"关闭conn时出错：{e}")
+
+# 辅助函数：获取客户端IP地址
+def get_client_ip():
+    """获取请求客户端的IP地址"""
+    if request.headers.get('X-Forwarded-For'):
+        return request.headers.get('X-Forwarded-For').split(',')[0].strip()
+    elif request.headers.get('X-Real-IP'):
+        return request.headers.get('X-Real-IP')
+    else:
+        return request.remote_addr or 'unknown'
+
 # 正则表达式
 PASSWORD_PATTERN = r'^(?=.*[A-Za-z])(?=.*\d)[A-Za-z\d@$!%*#?&]{8,}$'  # 密码强度
 EMAIL_PATTERN = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'  # 邮箱格式
@@ -25,7 +70,7 @@ def student_register():
     """博士生注册接口"""
     try:
         # 1. 获取和验证请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({'success': False, 'error': '请求体必须是JSON格式', 'code': 'INVALID_JSON'}), 400
 
@@ -328,7 +373,7 @@ def update_student_profile(**kwargs):
     """修改学生个人信息"""
     try:
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json(force=True)
         
         if not data:
             return jsonify({'success': False, 'error': '请求体必须为JSON', 'code': 'INVALID_JSON'}), 400
@@ -766,7 +811,7 @@ def submit_application(**kwargs):
         current_user_id = get_jwt_identity()
 
         # 获取请求数据
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -1032,6 +1077,19 @@ def submit_application(**kwargs):
                 """, (application_no, application_id))
 
             conn.commit()
+
+            # 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            add_operation_log(
+                current_user_id,
+                username,
+                '申请管理',
+                f'提交申请：岗位{position["position_name"]}（{position_id}），申请号：{application_no}',
+                ip_address
+            )
 
             # 返回成功响应
             return jsonify({
@@ -1548,6 +1606,28 @@ def cancel_application(application_id, **kwargs):
 
             conn.commit()
 
+            # 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            # 获取岗位信息用于日志
+            cursor.execute("""
+                SELECT p.position_name, p.position_id
+                FROM application a
+                JOIN position p ON a.position_id = p.position_id
+                WHERE a.application_id = %s
+            """, (application_id,))
+            app_info = cursor.fetchone()
+            position_desc = app_info['position_name'] if app_info else f'岗位ID:{application_id}'
+            add_operation_log(
+                current_user_id,
+                username,
+                '申请管理',
+                f'撤回申请：{position_desc}（申请ID：{application_id}）',
+                ip_address
+            )
+
             return jsonify({
                 'success': True,
                 'message': '申请撤回成功',
@@ -1847,7 +1927,7 @@ def submit_workload(**kwargs):
     try:
         # 1. 获取JWT中的用户ID，关联学生信息
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json(force=True)
 
         # 2. 基础校验
         if not data:
@@ -1911,6 +1991,23 @@ def submit_workload(**kwargs):
             ))
             workload_id = cursor.lastrowid
             conn.commit()
+
+            # 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            # 获取岗位信息用于日志
+            cursor.execute("SELECT position_name FROM position WHERE position_id = %s", (position_id,))
+            pos_info = cursor.fetchone()
+            position_name = pos_info['position_name'] if pos_info else position_id
+            add_operation_log(
+                current_user_id,
+                username,
+                '工作量管理',
+                f'提交工作量：{position_name}，日期：{work_date_str}，时长：{work_hours}小时',
+                ip_address
+            )
 
             # 返回结果
             return jsonify({
@@ -2040,7 +2137,7 @@ def resubmit_workload(workload_id, **kwargs):
     try:
         # 1. 获取用户信息与请求数据
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json(force=True)
 
         # 2. 基础校验
         if not data:
@@ -2250,7 +2347,8 @@ def get_my_scholarships(**kwargs):
             'code': 'SERVER_ERROR'
         }), 500
 
-#奖学金明细
+
+#奖学金明细，未使用
 @student_bp.route('/scholarships/<int:scholarship_id>', methods=['GET'])
 @jwt_required()
 @student_required
@@ -2347,7 +2445,12 @@ def get_scholarship_detail(scholarship_id, **kwargs):
             'success': False,
             'error': '服务器异常',
             'code': 'SERVER_ERROR'
-        }), 500
+        }), 500     
+
+
+
+
+
 
 #导出记录
 @student_bp.route('/scholarships/export', methods=['POST'])
@@ -2362,7 +2465,7 @@ def export_scholarships(**kwargs):
             return jsonify({'success': False, 'error': '学生信息不存在', 'code': 'STUDENT_NOT_FOUND'}), 404
         
         # 1. 获取导出筛选条件（请求体）
-        data = request.get_json() or {}
+        data = request.get_json(force=True) or {}
         scholarship_ids = data.get('scholarship_ids', [])  # 优先使用ID列表
         academic_year = data.get('academic_year')
         payment_status = data.get('payment_status')  # 待发放/已发放/发放失败

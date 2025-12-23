@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>教师端首页 - 信息管理系岗位管理系统</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
     <style>
         /* 页面特定样式 */
         .card-grid {
@@ -97,8 +98,6 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
-
     function logout() {
         if (confirm("确定要退出登录吗？")) {
             localStorage.removeItem("access_token");
@@ -108,34 +107,25 @@
 
     // 加载统计数据
     async function loadDashboardStats() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
+        // 显示加载状态（静默加载，不显示全屏提示）
         try {
             // 获取已发布岗位数
-            const posRes = await fetch(`${API_BASE}/api/teacher/positions?status=已发布&page_size=1`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const posData = await safeApiCall('/api/teacher/positions?status=已发布&page_size=1', {
+                method: 'GET'
             });
-            const posData = await posRes.json();
-            document.getElementById('published-positions').innerText = posData.success ? (posData.data.summary?.published || 0) : 0;
+            document.getElementById('published-positions').innerText = posData && posData.success ? (posData.data.summary?.published || 0) : 0;
 
             // 获取待审核申请数
-            const appRes = await fetch(`${API_BASE}/api/teacher/applications?page_size=1`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const appData = await safeApiCall('/api/teacher/applications?page_size=1', {
+                method: 'GET'
             });
-            const appData = await appRes.json();
-            document.getElementById('pending-applications').innerText = appData.success ? (appData.data.pagination?.total || 0) : 0;
+            document.getElementById('pending-applications').innerText = appData && appData.success ? (appData.data.pagination?.total || 0) : 0;
 
             // 获取待审核工作量数
-            const workloadRes = await fetch(`${API_BASE}/api/teacher/workload?page_size=1`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const workloadData = await safeApiCall('/api/teacher/workload?page_size=1', {
+                method: 'GET'
             });
-            const workloadData = await workloadRes.json();
-            document.getElementById('pending-workloads').innerText = workloadData.success ? (workloadData.data.pagination?.total || 0) : 0;
+            document.getElementById('pending-workloads').innerText = workloadData && workloadData.success ? (workloadData.data.pagination?.total || 0) : 0;
 
         } catch (err) {
             console.error(err);

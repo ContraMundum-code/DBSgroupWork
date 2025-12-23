@@ -49,6 +49,9 @@
 <script>
 // 加载岗位列表
 async function loadPositions() {
+    const tbody = document.getElementById('position-table-body');
+    showTableLoading(tbody, 7);
+    
     const data = await safeApiCall('/api/student/positions?page_size=20', {
         method: 'GET'
     });
@@ -56,11 +59,13 @@ async function loadPositions() {
     if (!data || !data.success) {
         if (data && data.error) {
             console.error('API Error:', data.error, 'Code:', data.code);
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">' + (data.error || '加载失败') + '</td></tr>';
+        } else {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">加载失败</td></tr>';
         }
         return;
     }
 
-    const tbody = document.getElementById('position-table-body');
     tbody.innerHTML = '';
 
     if (!data.data.positions || data.data.positions.length === 0) {
@@ -293,11 +298,18 @@ async function uploadAttachment(file) {
     formData.append('type', 'application'); // 标识这是申请附件
     
     try {
+        // FormData需要让浏览器自动设置Content-Type，所以不能使用authFetch（它会设置JSON类型）
+        // 使用getToken和API_BASE手动构建请求
         const token = getToken();
-        const response = await fetch('http://127.0.0.1:5000/api/student/upload', {
+        if (!token) {
+            return { success: false, error: '未登录' };
+        }
+        
+        const response = await fetch(`${window.API_BASE || 'http://127.0.0.1:5000'}/api/student/upload`, {
             method: 'POST',
             headers: {
                 'Authorization': 'Bearer ' + token
+                // 不设置Content-Type，让浏览器自动设置multipart/form-data和boundary
             },
             body: formData
         });

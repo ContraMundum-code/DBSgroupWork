@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>历史记录 - 教师端</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
 </head>
 
 <body>
@@ -70,8 +71,6 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
-
     function logout() {
         if (confirm("确定要退出登录吗？")) {
             localStorage.removeItem("access_token");
@@ -81,22 +80,14 @@
 
     // 加载历史记录
     async function loadHistory() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
         try {
             // 加载已关闭的岗位
-            const posRes = await fetch(`${API_BASE}/api/teacher/positions?status=已关闭&page_size=50`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const posData = await safeApiCall('/api/teacher/positions?status=已关闭&page_size=50', {
+                method: 'GET'
             });
-            const posData = await posRes.json();
 
             const posTbody = document.getElementById('position-history-body');
-            if (posData.success && posData.data.positions.length > 0) {
+            if (posData && posData.success && posData.data.positions.length > 0) {
                 posTbody.innerHTML = '';
                 posData.data.positions.forEach(pos => {
                     const appliedCount = pos.total_applications || 0;
@@ -115,39 +106,51 @@
             }
 
             // 加载已审核的工作量（已确认或已驳回）
-            // 注意：API只返回待确认的工作量，所以这里需要获取所有工作量，然后筛选
-            // 但API设计可能不支持，这里先尝试获取所有，如果API不支持则显示提示
-            const workloadRes = await fetch(`${API_BASE}/api/teacher/workload?page_size=200`, {
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
-            const workloadData = await workloadRes.json();
-
             const workloadTbody = document.getElementById('workload-history-body');
-            if (workloadData.success) {
-                // 筛选已确认和已驳回的工作量
-                const reviewedWorkloads = workloadData.data.workloads.filter(w => 
-                    w.workload_status === '已确认' || w.workload_status === '已驳回'
-                );
+            showTableLoading(workloadTbody, 5);
+            
+            // 分别获取已确认和已驳回的工作量，然后合并显示
+            const [confirmedData, rejectedData] = await Promise.all([
+                safeApiCall('/api/teacher/workload?status=已确认&page_size=200', {
+                    method: 'GET'
+                }),
+                safeApiCall('/api/teacher/workload?status=已驳回&page_size=200', {
+                    method: 'GET'
+                })
+            ]);
+            
+            // 合并已确认和已驳回的工作量
+            const reviewedWorkloads = [];
+            if (confirmedData && confirmedData.success && confirmedData.data.workloads) {
+                reviewedWorkloads.push(...confirmedData.data.workloads);
+            }
+            if (rejectedData && rejectedData.success && rejectedData.data.workloads) {
+                reviewedWorkloads.push(...rejectedData.data.workloads);
+            }
 
-                if (reviewedWorkloads.length > 0) {
-                    workloadTbody.innerHTML = '';
-                    reviewedWorkloads.forEach(workload => {
-                        const statusClass = workload.workload_status === '已确认' ? 'approved' : 'rejected';
-                        const tr = document.createElement('tr');
-                        tr.innerHTML = `
-                            <td>${workload.student_name || '-'}</td>
-                            <td>${workload.position_name || workload.position_id || '-'}</td>
-                            <td>${workload.work_date || '-'}</td>
-                            <td>${workload.work_hours || 0} 小时</td>
-                            <td class="status ${statusClass}">${workload.workload_status || '-'}</td>
-                        `;
-                        workloadTbody.appendChild(tr);
-                    });
-                } else {
-                    workloadTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">暂无历史工作量记录</td></tr>';
-                }
+            if (reviewedWorkloads.length > 0) {
+                // 按工作日期倒序排序
+                reviewedWorkloads.sort((a, b) => {
+                    const dateA = new Date(a.work_date || 0);
+                    const dateB = new Date(b.work_date || 0);
+                    return dateB - dateA;
+                });
+                
+                workloadTbody.innerHTML = '';
+                reviewedWorkloads.forEach(workload => {
+                    const statusClass = workload.workload_status === '已确认' ? 'approved' : 'rejected';
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${workload.student_name || '-'}</td>
+                        <td>${workload.position_name || workload.position_id || '-'}</td>
+                        <td>${workload.work_date || '-'}</td>
+                        <td>${workload.work_hours || 0} 小时</td>
+                        <td class="status ${statusClass}">${workload.workload_status || '-'}</td>
+                    `;
+                    workloadTbody.appendChild(tr);
+                });
             } else {
-                workloadTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">加载失败</td></tr>';
+                workloadTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">暂无历史工作量记录</td></tr>';
             }
 
         } catch (err) {

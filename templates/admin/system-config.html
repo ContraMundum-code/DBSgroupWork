@@ -75,7 +75,7 @@
         <a href="/admin/position-management">岗位管理</a>
         <a href="/admin/scholarship-management">奖学金管理</a>
         <a href="/admin/system-config" class="active">系统配置</a>
-        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+        <a href="/" onclick="event.preventDefault(); if(confirm('确定要退出登录吗？')) { localStorage.removeItem('access_token'); window.location.href='/'; } return false;">退出登录</a>
     </div>
 
     <!-- 内容 -->
@@ -112,12 +112,37 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                 <h3 style="margin: 0;">系统操作日志</h3>
                 <div>
+                    <select id="log-user-type" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
+                        <option value="">全部用户</option>
+                        <option value="admin">管理员</option>
+                        <option value="teacher">教师</option>
+                        <option value="student">学生</option>
+                    </select>
                     <input type="text" id="log-keyword" placeholder="搜索操作人/操作内容" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
                     <input type="date" id="log-start-date" placeholder="开始日期" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
                     <input type="date" id="log-end-date" placeholder="结束日期" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; margin-right: 8px;">
                     <button onclick="loadLogs()" style="height: 32px; padding: 0 14px; background-color: #C90719; border: none; border-radius: 4px; color: #fff; cursor: pointer; margin-right: 8px;">查询</button>
-                    <button onclick="exportLogs()" style="height: 32px; padding: 0 14px; background-color: #52c41a; border: none; border-radius: 4px; color: #fff; cursor: pointer;">导出日志</button>
+                    <button onclick="exportLogs()" style="height: 32px; padding: 0 14px; background-color: #52c41a; border: none; border-radius: 4px; color: #fff; cursor: pointer; margin-right: 8px;">导出日志</button>
                 </div>
+            </div>
+
+            <!-- 日志清理区域 -->
+            <div style="background-color: #f5f5f5; padding: 16px; border-radius: 4px; margin-bottom: 16px;">
+                <div style="font-size: 14px; font-weight: 600; margin-bottom: 12px; color: #333;">日志清理</div>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <label style="font-size: 13px; color: #666;">保留最近</label>
+                        <input type="number" id="cleanup-retention-days" placeholder="天数" min="1" max="3650" value="90" style="width: 80px; height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px;">
+                        <label style="font-size: 13px; color: #666;">天</label>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <label style="font-size: 13px; color: #666;">或删除</label>
+                        <input type="date" id="cleanup-cutoff-date" style="height: 32px; padding: 0 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px;">
+                        <label style="font-size: 13px; color: #666;">之前的日志</label>
+                    </div>
+                    <button onclick="cleanupLogs()" style="height: 32px; padding: 0 14px; background-color: #ff4d4f; border: none; border-radius: 4px; color: #fff; cursor: pointer; font-size: 13px;">清理日志</button>
+                </div>
+                <div style="font-size: 12px; color: #999; margin-top: 8px;">提示：保留天数优先级高于截止日期。默认保留最近90天。</div>
             </div>
 
             <table>
@@ -193,12 +218,17 @@
 
     // 加载操作日志
     async function loadLogs() {
+        const userType = document.getElementById('log-user-type').value;
         const keyword = document.getElementById('log-keyword').value.trim();
         const startDate = document.getElementById('log-start-date').value;
         const endDate = document.getElementById('log-end-date').value;
 
+        const tbody = document.getElementById('logs-table-body');
+        showTableLoading(tbody, 5);
+        
         try {
             let url = `/api/admin/logs?page_size=50`;
+            if (userType) url += `&user_type=${encodeURIComponent(userType)}`;
             if (keyword) url += `&username=${encodeURIComponent(keyword)}`;
             if (startDate) url += `&start_time=${encodeURIComponent(startDate)}`;
             if (endDate) url += `&end_time=${encodeURIComponent(endDate)}`;
@@ -208,11 +238,10 @@
             });
 
             if (!data || !data.success) {
-                alert(data?.error || '获取操作日志失败');
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取操作日志失败') + '</td></tr>';
                 return;
             }
 
-            const tbody = document.getElementById('logs-table-body');
             tbody.innerHTML = '';
 
             if (data.data.logs.length === 0) {
@@ -222,9 +251,10 @@
 
             data.data.logs.forEach(log => {
                 const tr = document.createElement('tr');
+                const userTypeText = log.user_type === 'admin' ? '管理员' : (log.user_type === 'teacher' ? '教师' : (log.user_type === 'student' ? '学生' : '-'));
                 tr.innerHTML = `
                     <td>${log.operation_time || '-'}</td>
-                    <td>${log.username || log.user_id || '-'}</td>
+                    <td>${log.username || log.user_id || '-'}${userTypeText !== '-' ? ` (${userTypeText})` : ''}</td>
                     <td>${log.operation_type || '-'}</td>
                     <td>${log.operation_desc || '-'}</td>
                     <td>${log.ip_address || '-'}</td>
@@ -240,6 +270,7 @@
 
     // 导出操作日志
     async function exportLogs() {
+        const userType = document.getElementById('log-user-type').value;
         const keyword = document.getElementById('log-keyword').value.trim();
         const startDate = document.getElementById('log-start-date').value;
         const endDate = document.getElementById('log-end-date').value;
@@ -247,14 +278,15 @@
         try {
             let url = `/api/admin/logs/export?`;
             const params = new URLSearchParams();
+            if (userType) params.append('user_type', userType);
             if (keyword) params.append('username', keyword);
             if (startDate) params.append('start_time', startDate);
             if (endDate) params.append('end_time', endDate);
             url += params.toString();
 
-            const token = getToken();
-            const res = await fetch(url, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            // 使用authFetch处理文件下载（返回Blob）
+            const res = await authFetch(url, {
+                method: 'GET'
             });
 
             if (!res.ok) {
@@ -279,6 +311,87 @@
         } catch (err) {
             console.error(err);
             alert("导出失败，请稍后重试");
+        }
+    }
+
+    // 清理操作日志
+    async function cleanupLogs() {
+        const retentionDaysInput = document.getElementById('cleanup-retention-days');
+        const cutoffDateInput = document.getElementById('cleanup-cutoff-date');
+        
+        const retentionDays = retentionDaysInput.value.trim();
+        const cutoffDate = cutoffDateInput.value.trim();
+
+        // 参数校验
+        if (!retentionDays && !cutoffDate) {
+            alert('请至少选择一种清理方式：保留天数或截止日期');
+            return;
+        }
+
+        // 构建确认信息
+        let confirmMsg = '确定要清理日志吗？\n\n';
+        if (retentionDays) {
+            const days = parseInt(retentionDays);
+            if (isNaN(days) || days < 1 || days > 3650) {
+                alert('保留天数必须是1-3650之间的整数');
+                return;
+            }
+            const cutoffDate = new Date();
+            cutoffDate.setDate(cutoffDate.getDate() - days);
+            confirmMsg += `将保留最近 ${days} 天的日志\n`;
+            confirmMsg += `删除 ${cutoffDate.toISOString().split('T')[0]} 之前的日志\n`;
+        } else if (cutoffDate) {
+            confirmMsg += `将删除 ${cutoffDate} 之前的日志\n`;
+        }
+        confirmMsg += '\n此操作不可恢复！';
+
+        if (!confirm(confirmMsg)) {
+            return;
+        }
+
+        try {
+            // 构建请求体
+            const requestBody = {};
+            if (retentionDays) {
+                requestBody.retention_days = parseInt(retentionDays);
+            } else if (cutoffDate) {
+                requestBody.cutoff_date = cutoffDate;
+            }
+
+            const result = await safeApiCall('/api/admin/logs/cleanup', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(requestBody)
+            });
+
+            if (result && result.success) {
+                const deletedCount = result.data.deleted_count || 0;
+                const cutoffDateStr = result.data.cutoff_date || '';
+                const retentionDaysStr = result.data.retention_days || '';
+                
+                let successMsg = '日志清理完成！\n\n';
+                if (retentionDaysStr) {
+                    successMsg += `保留最近 ${retentionDaysStr} 天\n`;
+                }
+                successMsg += `截止日期：${cutoffDateStr}\n`;
+                successMsg += `已删除 ${deletedCount} 条日志记录`;
+                
+                alert(successMsg);
+                
+                // 清空输入框
+                retentionDaysInput.value = '90';
+                cutoffDateInput.value = '';
+                
+                // 重新加载日志列表
+                loadLogs();
+            } else {
+                alert(result?.error || '清理失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("清理失败，请稍后重试");
         }
     }
 

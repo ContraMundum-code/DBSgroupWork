@@ -24,7 +24,7 @@
         <a href="/admin/position-management" class="active">岗位管理</a>
         <a href="/admin/scholarship-management">奖学金管理</a>
         <a href="/admin/system-config">系统配置</a>
-        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+        <a href="/" onclick="event.preventDefault(); if(confirm('确定要退出登录吗？')) { localStorage.removeItem('access_token'); window.location.href='/'; } return false;">退出登录</a>
     </div>
 
     <!-- 内容 -->
@@ -82,6 +82,9 @@
         const status = document.getElementById('status-filter').value;
         const keyword = document.getElementById('keyword-filter').value.trim();
 
+        const tbody = document.getElementById('positions-table-body');
+        showTableLoading(tbody, 7);
+        
         try {
             let url = `/api/admin/positions?page_size=50`;
             if (status) url += `&publish_status=${status}`;
@@ -92,11 +95,10 @@
             });
 
             if (!data || !data.success) {
-                alert(data?.error || '获取岗位列表失败');
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取岗位列表失败') + '</td></tr>';
                 return;
             }
 
-            const tbody = document.getElementById('positions-table-body');
             tbody.innerHTML = '';
 
             if (data.data.positions.length === 0) {
@@ -143,11 +145,15 @@
             return;
         }
 
+        showLoading('正在发布岗位...');
+        
         try {
             const result = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}/publish`, {
                 method: 'POST'
             });
 
+            hideLoading();
+            
             if (result && result.success) {
                 alert("岗位已发布！");
                 loadPositions();
@@ -155,6 +161,7 @@
                 alert(result?.error || "发布失败");
             }
         } catch (err) {
+            hideLoading();
             console.error(err);
             alert("发布失败，请稍后重试");
         }

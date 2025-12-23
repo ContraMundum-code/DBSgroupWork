@@ -234,16 +234,9 @@
         if (selectedIds.length > 0) {
             // 导出选中的记录
             try {
-                const token = getToken();
-                if (!token) {
-                    alert("请先登录");
-                    return;
-                }
-
-                const response = await fetch('/api/student/scholarships/export', {
+                const response = await authFetch('/api/student/scholarships/export', {
                     method: 'POST',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({
@@ -286,16 +279,9 @@
             }
             
             try {
-                const token = getToken();
-                if (!token) {
-                    alert("请先登录");
-                    return;
-                }
-
-                const response = await fetch('/api/student/scholarships/export', {
+                const response = await authFetch('/api/student/scholarships/export', {
                     method: 'POST',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({

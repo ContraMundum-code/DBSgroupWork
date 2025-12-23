@@ -87,7 +87,9 @@
 
     // 加载申请列表
     async function loadApplications() {
-
+        const tbody = document.getElementById('applications-table-body');
+        showTableLoading(tbody, 6);
+        
         try {
             const res = await safeApiCall('/api/student/applications?page_size=50', {
                 method: 'GET'
@@ -95,14 +97,15 @@
             
             if (!res || !res.success) {
                 if (res && res.error) {
-                    alert(res.error || '获取申请列表失败');
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (res.error || '获取申请列表失败') + '</td></tr>';
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">获取申请列表失败</td></tr>';
                 }
                 return;
             }
             
             const data = res;
 
-            const tbody = document.getElementById('applications-table-body');
             tbody.innerHTML = '';
 
             if (data.data.applications.length === 0) {

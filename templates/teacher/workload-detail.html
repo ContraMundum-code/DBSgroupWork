@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>工作量详情 - 教师端</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
     <style>
         /* 详情页特定布局（无侧边栏） */
         .header {
@@ -49,8 +50,6 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
-
     // 从URL获取工作量ID
     function getWorkloadIdFromUrl() {
         const params = new URLSearchParams(window.location.search);
@@ -59,13 +58,6 @@
 
     // 加载工作量详情
     async function loadWorkloadDetail() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
         const workloadId = parseInt(getWorkloadIdFromUrl());
         if (!workloadId) {
             alert("工作量ID不存在");
@@ -75,13 +67,12 @@
 
         try {
             // 从工作量列表中查找
-            const res = await fetch(`${API_BASE}/api/teacher/workload?page_size=100`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/teacher/workload?page_size=100', {
+                method: 'GET'
             });
-            const data = await res.json();
 
-            if (!data.success) {
-                alert(data.error || '获取工作量详情失败');
+            if (!data || !data.success) {
+                alert(data?.error || '获取工作量详情失败');
                 window.location.href = "/teacher/workload-review";
                 return;
             }

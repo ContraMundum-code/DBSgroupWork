@@ -93,16 +93,23 @@
                     return;
                 }
 
-                // 登录成功，保存 token（清理所有空白字符）
+                // 登录成功，保存 token（清理所有空白字符和不可见字符，Windows 兼容性改进）
                 const token = result.data.access_token;
                 if (token) {
-                    // 清理 token：移除所有空白字符（换行、制表符等），确保 token 是干净的字符串
-                    const cleanToken = String(token).replace(/[\r\n\t]/g, '').trim();
-                    if (!cleanToken) {
+                    // 更彻底地清理 token：移除所有空白字符和不可见字符
+                    let cleanToken = String(token)
+                        .replace(/[\r\n\t\s]/g, '')  // 移除所有空白字符（包括空格）
+                        .replace(/[\u200B-\u200D\uFEFF]/g, '')  // 移除零宽字符（Windows 可能引入）
+                        .trim();
+                    
+                    // 验证 token 格式
+                    const parts = cleanToken.split('.');
+                    if (!cleanToken || parts.length !== 3) {
                         errorMsg.innerText = "登录失败：无效的令牌格式";
                         errorMsg.style.display = "block";
                         return;
                     }
+                    
                     localStorage.setItem("access_token", cleanToken);
                     console.log('Login: Token saved, length:', cleanToken.length);
                 } else {

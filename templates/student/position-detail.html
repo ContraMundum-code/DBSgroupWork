@@ -382,10 +382,15 @@
         
         try {
             const token = getToken();
-            const response = await fetch('http://127.0.0.1:5000/api/student/upload', {
+            if (!token) {
+                return { success: false, error: '未登录' };
+            }
+            // FormData需要让浏览器自动设置Content-Type，所以不能使用authFetch
+            const response = await fetch(`${window.API_BASE || 'http://127.0.0.1:5000'}/api/student/upload`, {
                 method: 'POST',
                 headers: {
                     'Authorization': 'Bearer ' + token
+                    // 不设置Content-Type，让浏览器自动设置multipart/form-data和boundary
                 },
                 body: formData
             });

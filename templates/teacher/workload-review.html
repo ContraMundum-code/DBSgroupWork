@@ -78,17 +78,19 @@
 
     // 加载工作量列表
     async function loadWorkloads() {
+        const tbody = document.getElementById('workload-table-body');
+        showTableLoading(tbody, 7);
+        
         try {
             const data = await safeApiCall('/api/teacher/workload?page_size=50', {
                 method: 'GET'
             });
 
             if (!data || !data.success) {
-                alert(data?.error || '获取工作量列表失败');
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取工作量列表失败') + '</td></tr>';
                 return;
             }
 
-            const tbody = document.getElementById('workload-table-body');
             tbody.innerHTML = '';
 
             if (!data.data || !data.data.workloads || data.data.workloads.length === 0) {

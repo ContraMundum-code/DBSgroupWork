@@ -4,7 +4,7 @@ from db.db_connection import get_db_connection, get_db_dict_cursor  # 统一使�
 import bcrypt
 import re
 import traceback
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 import pandas as pd
 from io import BytesIO
@@ -449,7 +449,7 @@ def update_user_status(user_id):
             }), 400
 
         # 获取请求数据
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -611,7 +611,7 @@ def create_teacher():
     conn, cursor = None, None
     try:
         # 1. 获取和验证请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -842,7 +842,7 @@ def calculate_scholarship():
     conn, cursor = None, None
     try:
         # 1. 接收并校验请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -1089,7 +1089,7 @@ def manual_adjust_scholarship():
     conn, cursor = None, None
     try:
         # 1. 接收并校验参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -1279,7 +1279,7 @@ def publish_single_scholarship(scholarship_id):
     conn, cursor = None, None
     try:
         # 1. 获取请求体数据
-        data = request.get_json() or {}
+        data = request.get_json(force=True) or {}
         payment_note = data.get('payment_note', '')  # 发放备注，合并到adjustment_reason
         payment_date_str = data.get('payment_date')  # 可选，格式：YYYY-MM-DD（仅日期，因表字段是date类型）
 
@@ -1426,7 +1426,7 @@ def publish_batch_scholarship():
     conn, cursor = None, None
     try:
         # 1. 获取请求体数据
-        data = request.get_json() or {}
+        data = request.get_json(force=True) or {}
         scholarship_ids = data.get('scholarship_ids', [])
         payment_note = data.get('payment_note', '')  # 统一发放备注
         payment_date_str = data.get('payment_date')  # 可选，格式：YYYY-MM-DD
@@ -1592,7 +1592,7 @@ def export_scholarship_data():
 
         # 判断是GET（按学年）还是POST（按ID列表）
         if request.method == 'POST':
-            data = request.get_json() or {}
+            data = request.get_json(force=True) or {}
             scholarship_ids = data.get('scholarship_ids', [])
             
             if not scholarship_ids or not isinstance(scholarship_ids, list) or len(scholarship_ids) == 0:
@@ -1733,7 +1733,7 @@ def export_scholarship_data():
         ip_address = get_client_ip()
         if request.method == 'POST':
             # 从请求中获取scholarship_ids用于日志
-            request_data = request.get_json() or {}
+            request_data = request.get_json(force=True) or {}
             scholarship_ids_list = request_data.get('scholarship_ids', [])
             export_desc = f'导出选中的{len(scholarship_ids_list)}条奖学金记录，共{len(data)}条，文件名：{filename}'
         else:
@@ -2350,7 +2350,7 @@ def admin_update_position(position_id):
             }), 400
 
         # 获取请求数据
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -2854,6 +2854,7 @@ def get_operation_logs():
         operation_type = request.args.get('operation_type', '').strip()
         username = request.args.get('username', '').strip()
         user_id = request.args.get('user_id', '').strip()
+        user_type = request.args.get('user_type', '').strip()  # 新增：用户类型筛选（admin/teacher/student）
         start_time = request.args.get('start_time', '').strip()
         end_time = request.args.get('end_time', '').strip()
         ip_address = request.args.get('ip_address', '').strip()
@@ -2876,20 +2877,30 @@ def get_operation_logs():
             sort_by = 'operation_time'
         # 排序方式转换（仅支持asc/desc）
         order = 'ASC' if order == 'asc' else 'DESC'
+        # 排序字段映射（使用表别名）
+        sort_map = {
+            'log_id': 'ol.log_id',
+            'operation_time': 'ol.operation_time',
+            'user_id': 'ol.user_id',
+            'username': 'ol.username'
+        }
+        sort_field = sort_map.get(sort_by, 'ol.operation_time')
 
         # 3. 构建SQL查询语句
         conn, cursor = get_db_dict_cursor()
-        # 基础查询（operation_log表全字段，将id替换为log_id）
+        # 基础查询（operation_log表全字段，将id替换为log_id，关联user表获取user_type）
         base_query = """
             SELECT 
-                log_id,  -- 替换id为log_id
-                user_id,
-                username,
-                operation_type,
-                operation_desc,
-                ip_address,
-                DATE_FORMAT(operation_time, '%%Y-%%m-%%d %%H:%%i:%%s') as operation_time  -- 格式化时间
-            FROM operation_log
+                ol.log_id,  -- 替换id为log_id
+                ol.user_id,
+                ol.username,
+                ol.operation_type,
+                ol.operation_desc,
+                ol.ip_address,
+                DATE_FORMAT(ol.operation_time, '%%Y-%%m-%%d %%H:%%i:%%s') as operation_time,  -- 格式化时间
+                COALESCE(u.user_type, 'unknown') as user_type  -- 关联user表获取用户类型
+            FROM operation_log ol
+            LEFT JOIN user u ON ol.user_id = u.user_id
             WHERE 1=1
         """
         query_params = []
@@ -2897,17 +2908,17 @@ def get_operation_logs():
         # 添加筛选条件
         # 操作类型筛选（精确匹配）
         if operation_type:
-            base_query += " AND operation_type = %s"
+            base_query += " AND ol.operation_type = %s"
             query_params.append(operation_type)
         # 操作人用户名筛选（模糊匹配）
         if username:
-            base_query += " AND username LIKE %s"
+            base_query += " AND ol.username LIKE %s"
             query_params.append(f"%{username}%")
         # 操作人ID筛选（精确匹配，转换为整数）
         if user_id:
             try:
                 user_id_int = int(user_id)
-                base_query += " AND user_id = %s"
+                base_query += " AND ol.user_id = %s"
                 query_params.append(user_id_int)
             except ValueError:
                 # 非整数ID，直接返回空结果
@@ -2917,7 +2928,7 @@ def get_operation_logs():
             try:
                 # 验证时间格式并拼接时分秒
                 datetime.strptime(start_time, '%Y-%m-%d')
-                base_query += " AND DATE(operation_time) >= %s"
+                base_query += " AND DATE(ol.operation_time) >= %s"
                 query_params.append(start_time)
             except ValueError:
                 pass  # 格式错误，忽略该条件
@@ -2925,14 +2936,18 @@ def get_operation_logs():
         if end_time:
             try:
                 datetime.strptime(end_time, '%Y-%m-%d')
-                base_query += " AND DATE(operation_time) <= %s"
+                base_query += " AND DATE(ol.operation_time) <= %s"
                 query_params.append(end_time)
             except ValueError:
                 pass  # 格式错误，忽略该条件
         # 操作IP筛选（模糊匹配）
         if ip_address:
-            base_query += " AND ip_address LIKE %s"
+            base_query += " AND ol.ip_address LIKE %s"
             query_params.append(f"%{ip_address}%")
+        # 用户类型筛选（精确匹配）
+        if user_type and user_type in ['admin', 'teacher', 'student']:
+            base_query += " AND u.user_type = %s"
+            query_params.append(user_type)
 
         # 4. 计算总条数（用于分页）
         count_query = f"SELECT COUNT(*) AS total FROM ({base_query}) AS subquery"
@@ -2943,14 +2958,6 @@ def get_operation_logs():
 
         # 5. 添加排序和分页（MySQL的LIMIT语法，将id替换为log_id）
         offset = (page - 1) * page_size
-        # 修复排序字段拼接，使用安全的映射
-        sort_map = {
-            'log_id': 'log_id',
-            'operation_time': 'operation_time',
-            'user_id': 'user_id',
-            'username': 'username'
-        }
-        sort_field = sort_map.get(sort_by, 'operation_time')
         base_query += f" ORDER BY {sort_field} {order} LIMIT %s OFFSET %s"
         query_params.extend([page_size, offset])
 
@@ -2962,6 +2969,7 @@ def get_operation_logs():
         ip_address_client = get_client_ip()
         filter_desc = (
             f"操作类型：{operation_type or '全部'}, "
+            f"用户类型：{user_type or '全部'}, "
             f"操作人用户名：{username or '全部'}, "
             f"操作人ID：{user_id or '全部'}, "
             f"时间范围：{start_time or '无'}至{end_time or '无'}, "
@@ -3051,60 +3059,66 @@ def export_operation_logs():
         operation_type = request.args.get('operation_type', '').strip()
         username = request.args.get('username', '').strip()
         user_id = request.args.get('user_id', '').strip()
+        user_type = request.args.get('user_type', '').strip()  # 新增：用户类型筛选
         start_time = request.args.get('start_time', '').strip()
         end_time = request.args.get('end_time', '').strip()
         ip_address = request.args.get('ip_address', '').strip()
 
-        # 2. 构建SQL查询语句（无分页，查询所有符合条件的记录，将id替换为log_id）
+        # 2. 构建SQL查询语句（无分页，查询所有符合条件的记录，将id替换为log_id，关联user表获取user_type）
         conn, cursor = get_db_dict_cursor()
         base_query = """
             SELECT 
-                log_id,  -- 替换id为log_id
-                user_id,
-                username,
-                operation_type,
-                operation_desc,
-                ip_address,
-                DATE_FORMAT(operation_time, '%%Y-%%m-%%d %%H:%%i:%%s') as operation_time
-            FROM operation_log
+                ol.log_id,  -- 替换id为log_id
+                ol.user_id,
+                ol.username,
+                ol.operation_type,
+                ol.operation_desc,
+                ol.ip_address,
+                DATE_FORMAT(ol.operation_time, '%%Y-%%m-%%d %%H:%%i:%%s') as operation_time,
+                COALESCE(u.user_type, 'unknown') as user_type
+            FROM operation_log ol
+            LEFT JOIN user u ON ol.user_id = u.user_id
             WHERE 1=1
         """
         query_params = []
 
         # 添加筛选条件（与查询接口一致）
         if operation_type:
-            base_query += " AND operation_type = %s"
+            base_query += " AND ol.operation_type = %s"
             query_params.append(operation_type)
         if username:
-            base_query += " AND username LIKE %s"
+            base_query += " AND ol.username LIKE %s"
             query_params.append(f"%{username}%")
         if user_id:
             try:
                 user_id_int = int(user_id)
-                base_query += " AND user_id = %s"
+                base_query += " AND ol.user_id = %s"
                 query_params.append(user_id_int)
             except ValueError:
                 base_query += " AND 1=0"
+        if user_type and user_type in ['admin', 'teacher', 'student']:
+            base_query += " AND u.user_type = %s"
+            query_params.append(user_type)
         if start_time:
             try:
                 datetime.strptime(start_time, '%Y-%m-%d')
-                base_query += " AND DATE(operation_time) >= %s"
+                base_query += " AND DATE(ol.operation_time) >= %s"
                 query_params.append(start_time)
             except ValueError:
                 pass
         if end_time:
             try:
                 datetime.strptime(end_time, '%Y-%m-%d')
-                base_query += " AND DATE(operation_time) <= %s"
+                base_query += " AND DATE(ol.operation_time) <= %s"
                 query_params.append(end_time)
             except ValueError:
                 pass
         if ip_address:
-            base_query += " AND ip_address LIKE %s"
+            base_query += " AND ol.ip_address LIKE %s"
             query_params.append(f"%{ip_address}%")
 
         # 按操作时间倒序排序（将id替换为log_id）
-        base_query += " ORDER BY operation_time DESC"
+        base_query += " ORDER BY ol.operation_time DESC"
 
         # 3. 执行查询
         cursor.execute(base_query, query_params)
@@ -3206,6 +3220,122 @@ def export_operation_logs():
                 conn.close()
             except Exception as e:
                 print(f"关闭conn时出错：{e}")
+
+# ========== 日志清理接口：按保留天数或指定日期删除旧日志 ==========
+@admin_bp.route('/logs/cleanup', methods=['POST'])
+@jwt_required()
+@admin_required
+def cleanup_operation_logs():
+    """
+    清理操作日志，支持两种方式：
+    1) retention_days: 保留最近N天，删除更早的日志（优先级更高）
+    2) cutoff_date: 指定截止日期（YYYY-MM-DD），删除该日期之前的日志
+    默认保留最近90天（retention_days=90）。
+    """
+    conn, cursor = None, None
+    try:
+        payload = request.get_json(silent=True) or {}
+        retention_days = payload.get('retention_days')
+        cutoff_date = payload.get('cutoff_date')
+
+        # 参数校验与默认值
+        if retention_days is not None:
+            try:
+                retention_days = int(retention_days)
+                if retention_days <= 0 or retention_days > 3650:  # 最长保留10年
+                    return jsonify({
+                        'success': False,
+                        'error': 'retention_days需为1-3650的整数',
+                        'code': 'INVALID_RETENTION_DAYS'
+                    }), 400
+                cutoff_dt = datetime.now().date() - timedelta(days=retention_days)
+            except (ValueError, TypeError):
+                return jsonify({
+                    'success': False,
+                    'error': 'retention_days需为整数',
+                    'code': 'INVALID_RETENTION_DAYS'
+                }), 400
+        elif cutoff_date:
+            try:
+                cutoff_dt = datetime.strptime(cutoff_date, '%Y-%m-%d').date()
+            except ValueError:
+                return jsonify({
+                    'success': False,
+                    'error': 'cutoff_date格式应为YYYY-MM-DD',
+                    'code': 'INVALID_CUTOFF_DATE'
+                }), 400
+        else:
+            # 默认保留90天
+            cutoff_dt = datetime.now().date() - timedelta(days=90)
+            retention_days = 90
+
+        # 执行删除
+        conn, cursor = get_db_dict_cursor()
+        conn.autocommit = False
+
+        # 先统计再删除，便于返回影响条数
+        cursor.execute(
+            "SELECT COUNT(*) AS cnt FROM operation_log WHERE DATE(operation_time) < %s",
+            (cutoff_dt,)
+        )
+        to_delete = cursor.fetchone()['cnt'] or 0
+
+        cursor.execute(
+            "DELETE FROM operation_log WHERE DATE(operation_time) < %s",
+            (cutoff_dt,)
+        )
+        conn.commit()
+
+        # 记录操作日志
+        ip_address_client = get_client_ip()
+        desc = f"清理操作日志，截止日期：{cutoff_dt}，删除 {to_delete} 条"
+        add_operation_log(
+            g.admin_user_id,
+            g.admin_username,
+            '日志管理',
+            desc,
+            ip_address_client
+        )
+
+        return jsonify({
+            'success': True,
+            'message': '日志清理完成',
+            'data': {
+                'deleted_count': to_delete,
+                'cutoff_date': cutoff_dt.isoformat(),
+                'retention_days': retention_days
+            }
+        }), 200
+
+    except Exception as e:
+        if conn:
+            conn.rollback()
+        print(f"清理操作日志异常: {e}")
+        traceback.print_exc()
+        ip_address_client = get_client_ip()
+        add_operation_log(
+            g.admin_user_id,
+            g.admin_username,
+            '日志管理',
+            f'清理操作日志失败，错误原因：{str(e)[:100]}',
+            ip_address_client
+        )
+        return jsonify({
+            'success': False,
+            'error': '清理操作日志失败',
+            'code': 'CLEAN_LOGS_FAILED'
+        }), 500
+    finally:
+        if cursor:
+            try:
+                cursor.close()
+            except Exception as e:
+                print(f"关闭cursor时出错：{e}")
+        if conn:
+            try:
+                conn.close()
+            except Exception as e:
+                print(f"关闭conn时出错：{e}")
 # ========== 管理员端：系统配置接口 ==========
 @admin_bp.route('/config', methods=['GET'])
 @jwt_required()
@@ -3296,7 +3426,7 @@ def save_system_config(**kwargs):
     conn, cursor = None, None
     try:
         # 1. 接收并校验请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,

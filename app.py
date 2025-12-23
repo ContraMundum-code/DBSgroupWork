@@ -2,12 +2,10 @@
 import os
 from flask import Flask, jsonify, render_template, send_from_directory
 from flask_jwt_extended import JWTManager
-from db.db_connection import db
 from api.student import student_bp
 from api.teacher import teacher_bp
 from api.admin import admin_bp
 from api.auth import auth_bp
-from urllib.parse import quote
 from flask_cors import CORS
 
 app = Flask(__name__)
@@ -18,11 +16,7 @@ CORS(app)  # 允许所有路径的跨域请求
 # =====================
 # 基本配置
 # =====================
-password = "526819wysycyA@"
-encoded_password = quote(password)
 app.config['SECRET_KEY'] = 'dev'
-app.config['SQLALCHEMY_DATABASE_URI'] = f"mysql+pymysql://root:{encoded_password}@127.0.0.1:3306/phd_scholarship_system"
-app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 #网站名称
 app.config['SITE_NAME'] = '北京大学信息管理系博士生岗位奖学金管理系统'
@@ -33,9 +27,6 @@ app.config['JWT_ACCESS_TOKEN_EXPIRES'] = 86400
 app.config['JWT_TOKEN_LOCATION'] = ['headers']
 app.config['JWT_HEADER_NAME'] = 'Authorization'
 app.config['JWT_HEADER_TYPE'] = 'Bearer'
-
-# 初始化数据库
-db.init_app(app)
 
 # 初始化 JWT
 jwt = JWTManager(app)

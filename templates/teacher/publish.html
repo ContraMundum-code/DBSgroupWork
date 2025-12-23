@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>发布岗位 - 教师端</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
 </head>
 
 <body>
@@ -97,7 +98,6 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
     let editPositionId = null;
 
     function logout() {
@@ -113,27 +113,45 @@
         return params.get('id');
     }
 
+    // 加载系统配置（获取默认招募人数）
+    async function loadSystemConfig() {
+        try {
+            const data = await safeApiCall('/api/teacher/config', {
+                method: 'GET'
+            });
+
+            if (data && data.success && data.data && data.data.default_recruit_count) {
+                // 只有在新建模式下才设置默认值（编辑模式下不覆盖已有值）
+                if (!editPositionId) {
+                    const requiredCountInput = document.getElementById('required-count');
+                    if (requiredCountInput && !requiredCountInput.value) {
+                        requiredCountInput.value = data.data.default_recruit_count;
+                    }
+                }
+            }
+        } catch (err) {
+            console.error("获取系统配置失败:", err);
+            // 静默失败，不影响页面正常使用
+        }
+    }
+
     // 如果是编辑模式，加载岗位数据
     async function loadPositionForEdit() {
         editPositionId = getPositionIdFromUrl();
+
+        // 如果不是编辑模式，先加载系统配置获取默认值
         if (!editPositionId) {
-            return; // 新建模式
+            await loadSystemConfig();
+            return; // 新建模式，已设置默认值
         }
 
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
+        // 编辑模式，加载岗位数据
         try {
-            const res = await fetch(`${API_BASE}/api/teacher/positions?page_size=100`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/teacher/positions?page_size=100', {
+                method: 'GET'
             });
-            const data = await res.json();
 
-            if (data.success) {
+            if (data && data.success) {
                 const position = data.data.positions.find(p => p.position_id === editPositionId);
                 if (position) {
                     // 填充表单（支持草稿和已发布状态）
@@ -168,13 +186,6 @@
 
     // 保存为草稿
     async function saveDraft() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
         const formData = {
             position_name: document.getElementById('position-name').value.trim(),
             position_type: document.getElementById('position-type').value,
@@ -203,21 +214,19 @@
             }
             
             // 创建新岗位（保存为草稿）
-            const res = await fetch(`${API_BASE}/api/teacher/positions`, {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': 'Bearer ' + token,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(formData)
-                });
+            const data = await safeApiCall('/api/teacher/positions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(formData)
+            });
 
-            const data = await res.json();
-            if (data.success) {
+            if (data && data.success) {
                 alert("岗位已保存为草稿！");
                 window.location.href = "/teacher/positions";
             } else {
-                alert(data.error || "保存失败");
+                alert(data?.error || "保存失败");
             }
         } catch (err) {
             console.error(err);
@@ -227,13 +236,6 @@
 
     // 发布岗位（先保存为草稿，然后发布）
     async function publishPosition() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
         const formData = {
             position_name: document.getElementById('position-name').value.trim(),
             position_type: document.getElementById('position-type').value,
@@ -261,36 +263,32 @@
 
             if (!positionId) {
                 // 先创建草稿
-                const createRes = await fetch(`${API_BASE}/api/teacher/positions`, {
+                const createData = await safeApiCall('/api/teacher/positions', {
                     method: 'POST',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(formData)
                 });
 
-                const createData = await createRes.json();
-                if (!createData.success) {
-                    alert(createData.error || "创建岗位失败");
+                if (!createData || !createData.success) {
+                    alert(createData?.error || "创建岗位失败");
                     return;
                 }
                 positionId = createData.data.position_id;
             } else {
                 // 如果是编辑已发布岗位，先更新再发布（但发布接口会检查状态，如果是已发布会报错）
                 // 所以这里应该只调用更新接口，不调用发布接口
-                const updateRes = await fetch(`${API_BASE}/api/teacher/positions/${positionId}`, {
+                const updateData = await safeApiCall(`/api/teacher/positions/${positionId}`, {
                     method: 'PUT',
                     headers: {
-                        'Authorization': 'Bearer ' + token,
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify(formData)
                 });
 
-                const updateData = await updateRes.json();
-                if (!updateData.success) {
-                    alert(updateData.error || "更新岗位失败");
+                if (!updateData || !updateData.success) {
+                    alert(updateData?.error || "更新岗位失败");
                     return;
                 }
                 
@@ -300,17 +298,15 @@
             }
 
             // 发布岗位（仅对新创建的草稿）
-            const publishRes = await fetch(`${API_BASE}/api/teacher/positions/${positionId}/publish`, {
-                method: 'POST',
-                headers: { 'Authorization': 'Bearer ' + token }
+            const publishData = await safeApiCall(`/api/teacher/positions/${positionId}/publish`, {
+                method: 'POST'
             });
 
-            const publishData = await publishRes.json();
-            if (publishData.success) {
+            if (publishData && publishData.success) {
                 alert("岗位发布成功！");
                 window.location.href = "/teacher/positions";
             } else {
-                alert(publishData.error || "发布失败");
+                alert(publishData?.error || "发布失败");
             }
         } catch (err) {
             console.error(err);

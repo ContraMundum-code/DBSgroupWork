@@ -12,6 +12,51 @@ import traceback
 import time
 import random
 
+# 导入日志记录函数
+def add_operation_log(user_id, username, operation_type, operation_desc, ip_address):
+    """
+    写入操作日志的工具函数
+    :param user_id: 操作人ID（int）
+    :param username: 操作人用户名（str）
+    :param operation_type: 操作类型（str）
+    :param operation_desc: 操作描述（str）
+    :param ip_address: 操作人IP（str）
+    """
+    conn, cursor = None, None
+    try:
+        conn, cursor = get_db_dict_cursor()
+        cursor.execute("""
+            INSERT INTO operation_log (user_id, username, operation_type, operation_desc, ip_address)
+            VALUES (%s, %s, %s, %s, %s)
+        """, (user_id, username, operation_type, operation_desc, ip_address))
+        conn.commit()
+    except Exception as e:
+        print(f"写入操作日志失败：{e}")
+        traceback.print_exc()
+        if conn:
+            conn.rollback()
+    finally:
+        if cursor:
+            try:
+                cursor.close()
+            except Exception as e:
+                print(f"关闭cursor时出错：{e}")
+        if conn:
+            try:
+                conn.close()
+            except Exception as e:
+                print(f"关闭conn时出错：{e}")
+
+# 辅助函数：获取客户端IP地址
+def get_client_ip():
+    """获取请求客户端的IP地址"""
+    if request.headers.get('X-Forwarded-For'):
+        return request.headers.get('X-Forwarded-For').split(',')[0].strip()
+    elif request.headers.get('X-Real-IP'):
+        return request.headers.get('X-Real-IP')
+    else:
+        return request.remote_addr or 'unknown'
+
 
 teacher_bp = Blueprint('teacher', __name__)
 
@@ -27,7 +72,7 @@ def teacher_register():
     """老师注册接口（待审核状态）"""
     try:
         # 1. 获取和验证请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({'success': False, 'error': '请求体必须是JSON格式', 'code': 'INVALID_JSON'}), 400
 
@@ -306,7 +351,7 @@ def update_teacher_profile():
     """修改教师个人信息"""
     try:
         current_user_id = get_jwt_identity()
-        data = request.get_json()
+        data = request.get_json(force=True)
         
         if not data:
             return jsonify({'success': False, 'error': '请求体必须为JSON', 'code': 'INVALID_JSON'}), 400
@@ -424,7 +469,7 @@ def create_position():
     """发布岗位接口"""
     try:
         # 1. 获取和验证请求参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -597,7 +642,20 @@ def create_position():
 
             conn.commit()  # 提交事务
 
-            # 7. 返回成功响应
+            # 7. 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            add_operation_log(
+                current_user_id,
+                username,
+                '岗位管理',
+                f'创建岗位：{position_name}（{position_id}），类型：{position_type}，需求人数：{required_count_int}',
+                ip_address
+            )
+
+            # 8. 返回成功响应
             return jsonify({
                 'success': True,
                 'message': '岗位创建成功',
@@ -839,7 +897,7 @@ def update_position(position_id):
             }), 400
 
         # 获取请求数据
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -1204,7 +1262,20 @@ def publish_position(position_id):
             """, (current_time, current_time, position_id))
             conn.commit()
 
-            # 7. 查询更新后的数据
+            # 7. 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            add_operation_log(
+                current_user_id,
+                username,
+                '岗位管理',
+                f'发布岗位：{position["position_name"]}（{position_id}）',
+                ip_address
+            )
+
+            # 8. 查询更新后的数据
             cursor.execute("""
                 SELECT 
                     p.position_id,
@@ -1328,7 +1399,20 @@ def close_position(position_id):
             """, (current_time, position_id))
             conn.commit()
 
-            # 6. 查询更新后的数据
+            # 6. 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            add_operation_log(
+                current_user_id,
+                username,
+                '岗位管理',
+                f'关闭岗位：{position["position_id"]}',
+                ip_address
+            )
+
+            # 7. 查询更新后的数据
             cursor.execute("""
                 SELECT 
                     p.position_id,
@@ -1820,7 +1904,7 @@ def batch_review_applications():
     """批量审核申请接口：更新申请状态和反馈"""
     try:
         # 1. 获取请求体参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -1907,7 +1991,25 @@ def batch_review_applications():
             # 5. 提交事务
             conn.commit()
 
-            # 6. 整理响应数据
+            # 6. 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            status_summary = {}
+            for item in applications:
+                status = item.get('status', '')
+                status_summary[status] = status_summary.get(status, 0) + 1
+            status_desc = ', '.join([f'{k}:{v}个' for k, v in status_summary.items()])
+            add_operation_log(
+                current_user_id,
+                username,
+                '申请审核',
+                f'批量审核申请，共{success_count}个成功，{status_desc}',
+                ip_address
+            )
+
+            # 7. 整理响应数据
             return jsonify({
                 'success': True,
                 'message': '批量审核完成',
@@ -1947,12 +2049,15 @@ def batch_review_applications():
 @jwt_required()
 @teacher_required
 def get_pending_workloads():
-    """待审核工作量列表接口：获取当前教师发布岗位的待确认工作量"""
+    """工作量列表接口：获取当前教师发布岗位的工作量（支持按状态筛选）"""
     try:
         # 1. 获取分页参数（前端可选传，默认page=1，page_size=10）
         page = request.args.get('page', 1, type=int)
         page_size = request.args.get('page_size', 10, type=int)
         offset = (page - 1) * page_size  # 计算偏移量
+        
+        # 1.1 获取状态筛选参数（可选：待确认、已确认、已驳回，不传则默认只返回待确认）
+        status_filter = request.args.get('status', '').strip()
 
         # 2. 获取当前教师信息（从JWT的user_id关联到teacher_id）
         current_user_id = get_jwt_identity()
@@ -1973,18 +2078,34 @@ def get_pending_workloads():
                 }), 404
             teacher_id = teacher_info['teacher_id']
 
-            # 2.2 查询待确认工作量总数（用于分页，排除岗位为草稿的情况）
-            cursor.execute("""
+            # 2.2 构建状态筛选条件
+            status_condition = ""
+            status_params = []
+            if status_filter:
+                # 验证状态值是否合法
+                valid_statuses = ['待确认', '已确认', '已驳回']
+                if status_filter in valid_statuses:
+                    status_condition = " AND w.workload_status = %s"
+                    status_params.append(status_filter)
+                else:
+                    # 如果传入了无效的状态值，默认返回待确认
+                    status_condition = " AND w.workload_status = '待确认'"
+            else:
+                # 默认只返回待确认的工作量（保持向后兼容）
+                status_condition = " AND w.workload_status = '待确认'"
+
+            # 2.3 查询工作量总数（用于分页，排除岗位为草稿的情况）
+            count_query = """
                 SELECT COUNT(*) as total FROM workload w
                 JOIN position p ON w.position_id = p.position_id
                 WHERE p.publisher_id = %s 
-                  AND w.workload_status = '待确认'
-                  AND p.publish_status != '草稿'  # 仅排除草稿，已发布/已关闭都保留
-            """, (teacher_id,))
+                  AND p.publish_status != '草稿'
+            """ + status_condition
+            cursor.execute(count_query, [teacher_id] + status_params)
             total = cursor.fetchone()['total']
 
-            # 2.3 查询待审核工作量列表（关联岗位、学生信息，返回核心字段）
-            cursor.execute("""
+            # 2.4 查询工作量列表（关联岗位、学生信息，返回核心字段）
+            query = """
                 SELECT 
                     w.workload_id,
                     w.student_id,
@@ -2004,11 +2125,12 @@ def get_pending_workloads():
                 JOIN position p ON w.position_id = p.position_id
                 JOIN phd_student s ON w.student_id = s.student_id
                 WHERE p.publisher_id = %s 
-                  AND w.workload_status = '待确认'
                   AND p.publish_status != '草稿'
+            """ + status_condition + """
                 ORDER BY w.work_date DESC  # 按工作日期倒序
                 LIMIT %s OFFSET %s
-            """, (teacher_id, page_size, offset))
+            """
+            cursor.execute(query, [teacher_id] + status_params + [page_size, offset])
             workloads = cursor.fetchall()
 
             # 3. 整理响应数据
@@ -2056,7 +2178,7 @@ def review_workload(workload_id):
     """审核工作量接口：更新工作量状态、评语、评分、确认人等信息"""
     try:
         # 1. 获取请求体参数
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({
                 'success': False,
@@ -2139,7 +2261,31 @@ def review_workload(workload_id):
             """, (new_status, comment, score, teacher_id, current_time, workload_id))
             conn.commit()
 
-            # 3. 整理响应数据
+            # 3. 记录操作日志
+            cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
+            user_info = cursor.fetchone()
+            username = user_info['username'] if user_info else 'unknown'
+            ip_address = get_client_ip()
+            # 获取工作量信息用于日志
+            cursor.execute("""
+                SELECT w.work_date, w.work_hours, s.name as student_name
+                FROM workload w
+                JOIN phd_student s ON w.student_id = s.student_id
+                WHERE w.workload_id = %s
+            """, (workload_id,))
+            workload_info = cursor.fetchone()
+            workload_desc = f'工作量ID:{workload_id}'
+            if workload_info:
+                workload_desc = f'{workload_info["student_name"]}的工作量（{workload_info["work_date"]}，{workload_info["work_hours"]}小时）'
+            add_operation_log(
+                current_user_id,
+                username,
+                '工作量审核',
+                f'{new_status}{workload_desc}，评分：{score if score else "无"}',
+                ip_address
+            )
+
+            # 4. 整理响应数据
             return jsonify({
                 'success': True,
                 'message': '工作量审核成功',
@@ -2174,160 +2320,73 @@ def review_workload(workload_id):
             'code': 'SERVER_ERROR'
         }), 500
 
-#设置学生岗位奖学金接口
-@teacher_bp.route('/scholarships/set', methods=['POST'])
+
+
+
+# 获取系统配置接口（教师端只读，仅返回默认招募人数）
+@teacher_bp.route('/config', methods=['GET'])
 @jwt_required()
 @teacher_required
-def set_student_scholarship(current_teacher_id):
-    """教师设置学生岗位奖学金接口：为自己发布的岗位学生设置奖学金参数"""
+def get_system_config_for_teacher():
+    """获取系统配置接口（教师端只读，仅返回默认招募人数等教师需要的信息）"""
+    conn, cursor = None, None
     try:
-        # 1. 获取请求体参数
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                'success': False,
-                'error': '请求参数不能为空',
-                'code': 'INVALID_PARAMS'
-            }), 400
-
-        # 1.1 提取参数并校验
-        student_id = data.get('student_id')
-        position_id = data.get('position_id')
-        academic_year = data.get('academic_year')  # 如2023-2024
-        required_workload = data.get('required_workload')  # 要求工作量
-        base_amount = data.get('base_amount')  # 基准金额
-        adjustment_amount = data.get('adjustment_amount', 0.00)  # 调整金额
-        adjustment_reason = data.get('adjustment_reason', '')  # 调整原因
-        statistics_period_start = data.get('statistics_period_start')  # 如2023-07-01
-        statistics_period_end = data.get('statistics_period_end')  # 如2024-06-30
-
-        # 必选参数校验
-        if not all([student_id, position_id, academic_year, required_workload, base_amount, statistics_period_start, statistics_period_end]):
-            return jsonify({
-                'success': False,
-                'error': '学生ID、岗位ID、学年、要求工作量、基准金额、统计周期为必选参数',
-                'code': 'MISSING_PARAMS'
-            }), 400
-
         conn, cursor = get_db_dict_cursor()
-        try:
-            # 2. 权限校验：岗位是当前教师发布的，且非草稿
-            cursor.execute("""
-                SELECT position_id FROM position p
-                WHERE p.position_id = %s AND p.publisher_id = %s AND p.publish_status != '草稿'
-            """, (position_id, current_teacher_id))
-            if not cursor.fetchone():
-                return jsonify({
-                    'success': False,
-                    'error': '无权限操作该岗位（非当前教师发布或岗位为草稿）',
-                    'code': 'PERMISSION_DENIED'
-                }), 403
-
-            # 3. 校验学生存在且在读
-            cursor.execute("""
-                SELECT student_id FROM phd_student s
-                WHERE s.student_id = %s AND s.student_status = '在读'
-            """, (student_id,))
-            if not cursor.fetchone():
-                return jsonify({
-                    'success': False,
-                    'error': '学生不存在或非在读状态',
-                    'code': 'INVALID_STUDENT'
-                }), 404
-
-            # 4. 计算完成工作量（该学生该岗位统计周期内的已确认工作量总和）
-            cursor.execute("""
-                SELECT SUM(work_hours) as total_hours FROM workload w
-                WHERE w.student_id = %s AND w.position_id = %s
-                  AND w.work_date BETWEEN %s AND %s
-                  AND w.workload_status = '已确认'
-            """, (student_id, position_id, statistics_period_start, statistics_period_end))
-            completed_workload = cursor.fetchone()['total_hours'] or 0.00
-
-            # 5. 计算实际金额
-            actual_amount = float(base_amount) + float(adjustment_amount)
-
-            # 6. 处理唯一约束：存在则更新，不存在则插入
-            # 6.1 检查是否已有该学生该学年的记录
-            cursor.execute("""
-                SELECT scholarship_id FROM scholarship s
-                WHERE s.student_id = %s AND s.academic_year = %s
-            """, (student_id, academic_year))
-            existing_id = cursor.fetchone()
-
-            if existing_id:
-                # 更新记录
-                cursor.execute("""
-                    UPDATE scholarship
-                    SET position_id = %s,
-                        required_workload = %s,
-                        completed_workload = %s,
-                        base_amount = %s,
-                        adjustment_amount = %s,
-                        actual_amount = %s,
-                        adjustment_reason = %s,
-                        statistics_period_start = %s,
-                        statistics_period_end = %s,
-                        statistics_time = NOW(),
-                        updated_at = NOW()
-                    WHERE scholarship_id = %s
-                """, (
-                    position_id, required_workload, completed_workload,
-                    base_amount, adjustment_amount, actual_amount,
-                    adjustment_reason, statistics_period_start,
-                    statistics_period_end, existing_id['scholarship_id']
-                ))
-            else:
-                # 插入新记录（默认发放状态：待发放）
-                cursor.execute("""
-                    INSERT INTO scholarship (
-                        student_id, position_id, academic_year, required_workload,
-                        completed_workload, base_amount, adjustment_amount, actual_amount,
-                        payment_status, adjustment_reason, statistics_period_start,
-                        statistics_period_end, statistics_time, created_at, updated_at
-                    ) VALUES (
-                        %s, %s, %s, %s, %s, %s, %s, %s,
-                        '待发放', %s, %s, %s, NOW(), NOW(), NOW()
-                    )
-                """, (
-                    student_id, position_id, academic_year, required_workload,
-                    completed_workload, base_amount, adjustment_amount, actual_amount,
-                    adjustment_reason, statistics_period_start, statistics_period_end
-                ))
-
-            conn.commit()
-
-            # 7. 响应数据
-            return jsonify({
-                'success': True,
-                'message': '奖学金参数设置成功',
-                'data': {
-                    'student_id': student_id,
-                    'academic_year': academic_year,
-                    'completed_workload': completed_workload,
-                    'actual_amount': actual_amount,
-                    'payment_status': '待发放'
-                }
-            }), 200
-
-        except Exception as db_error:
-            conn.rollback()
-            print(f"数据库错误: {db_error}")
-            traceback.print_exc()
-            return jsonify({
-                'success': False,
-                'error': '设置奖学金参数失败',
-                'code': 'DATABASE_ERROR'
-            }), 500
-        finally:
-            cursor.close()
-            conn.close()
-
-    except Exception as e:
-        print(f"接口异常: {e}")
-        traceback.print_exc()
+        
+        # 从operation_log表中查询最新的系统配置记录
+        # 配置信息存储在operation_desc字段中，格式：更新系统配置：工作量填报截止日期=XXX，默认岗位招募人数=XXX，奖学金核算方式=XXX
+        cursor.execute("""
+            SELECT operation_desc, operation_time
+            FROM operation_log
+            WHERE operation_type = '系统配置'
+              AND operation_desc LIKE '更新系统配置：%'
+            ORDER BY operation_time DESC
+            LIMIT 1
+        """)
+        latest_config = cursor.fetchone()
+        
+        # 默认配置值
+        result = {
+            'default_recruit_count': 1
+        }
+        
+        # 如果找到配置记录，解析operation_desc
+        if latest_config and latest_config['operation_desc']:
+            import re
+            desc = latest_config['operation_desc']
+            
+            # 解析默认岗位招募人数
+            match = re.search(r'默认岗位招募人数=(\d+)', desc)
+            if match:
+                try:
+                    result['default_recruit_count'] = int(match.group(1))
+                except ValueError:
+                    pass
+        
         return jsonify({
-            'success': False,
-            'error': '服务器异常',
-            'code': 'SERVER_ERROR'
-        }), 500
+            'success': True,
+            'data': result
+        }), 200
+        
+    except Exception as e:
+        print(f"获取系统配置失败: {e}")
+        traceback.print_exc()
+        # 返回默认值
+        return jsonify({
+            'success': True,
+            'data': {
+                'default_recruit_count': 1
+            }
+        }), 200
+        
+    finally:
+        if cursor:
+            try:
+                cursor.close()
+            except Exception as e:
+                print(f"关闭cursor时出错：{e}")
+        if conn:
+            try:
+                conn.close()
+            except Exception as e:
+                print(f"关闭conn时出错：{e}")

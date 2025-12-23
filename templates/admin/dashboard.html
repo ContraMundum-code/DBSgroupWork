@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>管理员首页 - 信息管理系岗位管理系统</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
     <style>
         /* 管理员端特定样式 */
         .card-container {
@@ -81,7 +82,7 @@
         <a href="/admin/position-management">岗位管理</a>
         <a href="/admin/scholarship-management">奖学金管理</a>
         <a href="/admin/system-config">系统配置</a>
-        <a href="/" onclick="event.preventDefault(); localStorage.removeItem('access_token'); window.location.href='/'; return false;">退出登录</a>
+        <a href="/" onclick="event.preventDefault(); if(confirm('确定要退出登录吗？')) { localStorage.removeItem('access_token'); window.location.href='/'; } return false;">退出登录</a>
     </div>
 
     <!-- 内容区 -->
@@ -125,44 +126,33 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
-
     // 加载统计数据
     async function loadDashboardStats() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
+        // 显示加载状态（静默加载，不显示全屏提示）
         try {
             // 获取用户统计（学生和教师）
-            const usersRes = await fetch(`${API_BASE}/api/admin/users?page_size=1`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const usersData = await safeApiCall('/api/admin/users?page_size=1', {
+                method: 'GET'
             });
-            const usersData = await usersRes.json();
 
-            if (usersData.success) {
+            if (usersData && usersData.success) {
                 const summary = usersData.data.summary || {};
                 document.getElementById('student-count').innerText = summary.student?.total || 0;
                 document.getElementById('teacher-count').innerText = summary.teacher?.total || 0;
             }
 
             // 获取岗位统计
-            const posRes = await fetch(`${API_BASE}/api/admin/positions?page_size=1`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const posData = await safeApiCall('/api/admin/positions?page_size=1', {
+                method: 'GET'
             });
-            const posData = await posRes.json();
 
-            if (posData.success) {
+            if (posData && posData.success) {
                 document.getElementById('position-count').innerText = posData.data.pagination?.total_count || 0;
                 // 待审核岗位数（草稿状态）
-                const draftRes = await fetch(`${API_BASE}/api/admin/positions?publish_status=草稿&page_size=1`, {
-                    headers: { 'Authorization': 'Bearer ' + token }
+                const draftData = await safeApiCall('/api/admin/positions?publish_status=草稿&page_size=1', {
+                    method: 'GET'
                 });
-                const draftData = await draftRes.json();
-                document.getElementById('pending-position-count').innerText = draftData.success ? (draftData.data.pagination?.total_count || 0) : 0;
+                document.getElementById('pending-position-count').innerText = draftData && draftData.success ? (draftData.data.pagination?.total_count || 0) : 0;
             }
 
         } catch (err) {

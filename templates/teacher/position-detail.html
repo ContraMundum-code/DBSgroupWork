@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>岗位详情 - 教师端</title>
     <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
     <style>
         /* 详情页特定布局（无侧边栏） */
         .header {
@@ -49,8 +50,6 @@
 </div>
 
 <script>
-    const API_BASE = 'http://127.0.0.1:5000';
-
     // 从URL获取岗位ID
     function getPositionIdFromUrl() {
         const params = new URLSearchParams(window.location.search);
@@ -59,13 +58,6 @@
 
     // 加载岗位详情
     async function loadPositionDetail() {
-        const token = localStorage.getItem("access_token");
-        if (!token) {
-            alert("请先登录");
-            window.location.href = "/";
-            return;
-        }
-
         const positionId = getPositionIdFromUrl();
         if (!positionId) {
             alert("岗位ID不存在");
@@ -75,13 +67,12 @@
 
         try {
             // 从岗位列表中查找该岗位
-            const res = await fetch(`${API_BASE}/api/teacher/positions?page_size=100`, {
-                headers: { 'Authorization': 'Bearer ' + token }
+            const data = await safeApiCall('/api/teacher/positions?page_size=100', {
+                method: 'GET'
             });
-            const data = await res.json();
 
-            if (!data.success) {
-                alert(data.error || '获取岗位详情失败');
+            if (!data || !data.success) {
+                alert(data?.error || '获取岗位详情失败');
                 window.location.href = "/teacher/positions";
                 return;
             }

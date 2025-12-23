@@ -14,7 +14,7 @@ ADMIN_ACCOUNTS = {
 @auth_bp.route('/auth/login', methods=['POST'])
 def login():
     try:
-        data = request.get_json()
+        data = request.get_json(force=True)
         if not data:
             return jsonify({'success': False, 'error': '请求体必须是JSON格式', 'code': 'INVALID_JSON'}), 400
 
@@ -28,7 +28,7 @@ def login():
             if password == ADMIN_ACCOUNTS[username]:
                 admin_user_id = 1
                 token = create_access_token(
-                    identity=admin_user_id,
+                    identity=str(admin_user_id),
                     additional_claims={'username': username, 'user_type': 'admin'}
                 )
                 return jsonify({
@@ -64,7 +64,7 @@ def login():
 
         # 生成 JWT
         token = create_access_token(
-            identity=user['user_id'],
+            identity=str(user['user_id']),
             additional_claims={'username': user['username'], 'user_type': user['user_type']}
         )
 
