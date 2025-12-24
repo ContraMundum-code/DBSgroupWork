@@ -430,6 +430,16 @@ Authorization: Bearer <token>
 
 This project is a Flask-based PhD position scholarship management system for managing PhD position applications, scholarship distribution, workload review, and other business processes. The system adopts a non-separated frontend-backend architecture, with Flask providing API interfaces and page rendering on the backend, and native HTML/CSS/JavaScript on the frontend.
 
+## 2. Development Strategy and Design Decisions
+
+The database schema of this project was designed at an early stage following Third Normal Form (3NF) principles, with core entities and relationships clearly defined to ensure data consistency and structural correctness. After the initial schema was finalized, subsequent development focused on stabilizing application functionality rather than continuously evolving the database structure.
+
+During implementation, most business rules, state transitions, and validation logic were handled at the application layer. This design choice reduced the cost and risk associated with frequent schema modifications and simplified coordination between different functional modules. As a result, the database primarily serves as a reliable persistence layer, while higher-level business logic is implemented in the service and presentation layers.
+
+Advanced database-level mechanisms such as stored procedures and triggers were deliberately minimized. For a system of this scale, centralizing business logic in the application layer improves readability, debuggability, and development efficiency, especially under limited development time and evolving functional requirements.
+
+Overall, the project adopts an application-driven design approach commonly used in small-to-medium web systems, prioritizing system completeness, maintainability, and iterative development over deep database-side optimization.
+
 ### Overall Architecture
 
 - **Backend Framework**: Flask (Python Web Framework)
@@ -847,4 +857,8 @@ Database connection configuration is in two files:
 ---
 
 **Last Updated**: December 24, 2025
+
+
+
+
 
