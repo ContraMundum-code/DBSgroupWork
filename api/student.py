@@ -566,20 +566,30 @@ def get_position_list(**kwargs):
         # 计算每个岗位的已申请人数（剩余名额）
         enriched_positions = []
         for position in positions:
-            # 查询已申请人数
+            # 查询已通过申请人数（只统计已通过的，允许超额申请）
             cursor.execute("""
-                SELECT COUNT(*) as applied_count 
+                SELECT COUNT(*) as passed_count 
                 FROM application 
                 WHERE position_id = %s 
-                AND application_status IN ('待审核', '已通过')
+                AND application_status = '已通过'
             """, (position['position_id'],))
 
-            applied_result = cursor.fetchone()
-            applied_count = applied_result['applied_count'] if applied_result else 0
+            passed_result = cursor.fetchone()
+            passed_count = passed_result['passed_count'] if passed_result else 0
 
-            # 计算剩余名额
+            # 计算剩余名额（基于已通过的申请数）
             required_count = position['required_count'] or 0
-            remaining_count = max(0, required_count - applied_count)
+            remaining_count = max(0, required_count - passed_count)
+            
+            # 查询总申请人数（用于显示竞争比例）
+            cursor.execute("""
+                SELECT COUNT(*) as total_count 
+                FROM application 
+                WHERE position_id = %s 
+                AND application_status != '已撤回'
+            """, (position['position_id'],))
+            total_result = cursor.fetchone()
+            total_applied_count = total_result['total_count'] if total_result else 0
 
             # 查询发布老师的基本信息（可选，如果需要显示老师信息）
             publisher_info = {}
@@ -615,10 +625,11 @@ def get_position_list(**kwargs):
             # 合并数据
             position_data = dict(position)
             position_data.update({
-                'applied_count': applied_count,
-                'remaining_count': remaining_count,
-                'is_full': remaining_count <= 0,  # 是否已满额
-                'competition_ratio': round(applied_count / max(required_count, 1), 2) if required_count > 0 else 0.0,
+                'applied_count': total_applied_count,  # 总申请人数（用于显示）
+                'passed_count': passed_count,  # 已通过人数
+                'remaining_count': remaining_count,  # 剩余名额（基于已通过人数）
+                'is_full': remaining_count <= 0,  # 是否已满额（只有已通过人数达到配额才满）
+                'competition_ratio': round(total_applied_count / max(required_count, 1), 2) if required_count > 0 else 0.0,
                 'my_application_status': my_application_status,  # 当前学生的申请状态：None（未申请）、待审核、已通过、已拒绝
                 'has_applied': my_application_status is not None  # 是否已申请（不包括已撤回）
             })
@@ -715,20 +726,30 @@ def get_position_detail(position_id, **kwargs):
                 'code': 'POSITION_NOT_FOUND'
             }), 404
 
-        # 查询已申请人数
+        # 查询已通过申请人数（只统计已通过的，允许超额申请）
         cursor.execute("""
-            SELECT COUNT(*) as applied_count 
+            SELECT COUNT(*) as passed_count 
             FROM application 
             WHERE position_id = %s 
-            AND application_status IN ('待审核', '已通过')
+            AND application_status = '已通过'
         """, (position_id,))
 
-        applied_result = cursor.fetchone()
-        applied_count = applied_result['applied_count'] if applied_result else 0
+        passed_result = cursor.fetchone()
+        passed_count = passed_result['passed_count'] if passed_result else 0
 
-        # 计算剩余名额
+        # 计算剩余名额（基于已通过的申请数）
         required_count = position['required_count'] or 0
-        remaining_count = max(0, required_count - applied_count)
+        remaining_count = max(0, required_count - passed_count)
+        
+        # 查询总申请人数（用于显示）
+        cursor.execute("""
+            SELECT COUNT(*) as total_count 
+            FROM application 
+            WHERE position_id = %s 
+            AND application_status != '已撤回'
+        """, (position_id,))
+        total_result = cursor.fetchone()
+        total_applied_count = total_result['total_count'] if total_result else 0
 
         # 查询当前学生的学号
         student_id = None
@@ -761,9 +782,10 @@ def get_position_detail(position_id, **kwargs):
 
         # 添加计算字段
         position_data.update({
-            'applied_count': applied_count,
-            'remaining_count': remaining_count,
-            'is_full': remaining_count <= 0
+            'applied_count': total_applied_count,  # 总申请人数（用于显示）
+            'passed_count': passed_count,  # 已通过人数
+            'remaining_count': remaining_count,  # 剩余名额（基于已通过人数）
+            'is_full': remaining_count <= 0  # 是否已满额（只有已通过人数达到配额才满）
         })
 
         # 添加老师信息 - 根据你的teacher表结构调整
@@ -851,6 +873,9 @@ def submit_application(**kwargs):
         cursor = conn.cursor()
 
         try:
+            # 开启事务，准备使用行锁
+            conn.autocommit = False
+
             # 1. 获取学生信息（包括四个布尔字段）
             cursor.execute("""
                 SELECT 
@@ -867,6 +892,7 @@ def submit_application(**kwargs):
             student = cursor.fetchone()
 
             if not student:
+                conn.rollback()
                 return jsonify({
                     'success': False,
                     'error': '学生信息不存在',
@@ -924,6 +950,7 @@ def submit_application(**kwargs):
                     error_message += f"• {detail['message']}\n"
                 error_message = error_message.strip()  # 移除最后的换行
                 
+                conn.rollback()
                 return jsonify({
                     'success': False,
                     'error': error_message,
@@ -934,7 +961,7 @@ def submit_application(**kwargs):
                     }
                 }), 400
 
-            # 3. 校验岗位是否存在且已发布
+            # 3. 校验岗位是否存在且已发布（使用 FOR UPDATE 锁定岗位记录，防止并发超招）
             cursor.execute("""
                 SELECT 
                     position_id,
@@ -945,11 +972,13 @@ def submit_application(**kwargs):
                     DATE_FORMAT(publish_time, '%%Y-%%m-%%d %%H:%%i:%%s') as publish_time
                 FROM position 
                 WHERE position_id = %s
+                FOR UPDATE
             """, (position_id,))
 
             position = cursor.fetchone()
 
             if not position:
+                conn.rollback()
                 return jsonify({
                     'success': False,
                     'error': '岗位不存在',
@@ -957,34 +986,15 @@ def submit_application(**kwargs):
                 }), 404
 
             if position['publish_status'] != '已发布':
+                conn.rollback()
                 return jsonify({
                     'success': False,
                     'error': '岗位未发布或已关闭',
                     'code': 'POSITION_NOT_AVAILABLE'
                 }), 400
 
-            # 4. 检查岗位剩余名额
-            cursor.execute("""
-                SELECT COUNT(*) as applied_count 
-                FROM application 
-                WHERE position_id = %s 
-                AND application_status IN ('待审核', '已通过')
-            """, (position_id,))
-
-            applied_result = cursor.fetchone()
-            applied_count = applied_result['applied_count'] if applied_result else 0
-
-            required_count = position['required_count'] or 0
-            remaining_count = max(0, required_count - applied_count)
-
-            if remaining_count <= 0:
-                return jsonify({
-                    'success': False,
-                    'error': '岗位名额已满',
-                    'code': 'POSITION_FULL'
-                }), 400
-
-            # 5. 校验唯一性（同一学生同一岗位只能申请一次，但已撤回的申请可以重新申请）
+            # 4. 校验唯一性（同一学生同一岗位只能申请一次，但已撤回的申请可以重新申请）
+            # 注意：允许超额申请，不检查名额限制，只有已通过人数达到配额时岗位才显示已满
             # 先检查是否存在非"已撤回"状态的申请
             cursor.execute("""
                 SELECT COUNT(*) as existing_count 
@@ -995,6 +1005,7 @@ def submit_application(**kwargs):
 
             existing_result = cursor.fetchone()
             if existing_result['existing_count'] > 0:
+                conn.rollback()
                 return jsonify({
                     'success': False,
                     'error': '已申请过该岗位',
@@ -1078,6 +1089,18 @@ def submit_application(**kwargs):
 
             conn.commit()
 
+            # 计算当前剩余名额（用于返回，基于已通过人数）
+            cursor.execute("""
+                SELECT COUNT(*) as passed_count 
+                FROM application 
+                WHERE position_id = %s 
+                AND application_status = '已通过'
+            """, (position_id,))
+            passed_result = cursor.fetchone()
+            passed_count = passed_result['passed_count'] if passed_result else 0
+            required_count = position['required_count'] or 0
+            remaining_count = max(0, required_count - passed_count)
+
             # 记录操作日志
             cursor.execute("SELECT username FROM user WHERE user_id = %s", (current_user_id,))
             user_info = cursor.fetchone()
@@ -1107,7 +1130,7 @@ def submit_application(**kwargs):
                     'application_status': '待审核',
                     'personal_statement': personal_statement,
                     'attachment': attachment_url if attachment_url else None,  # 附件URL
-                    'remaining_count': remaining_count - 1  # 提交后剩余名额减1
+                    'remaining_count': remaining_count  # 当前剩余名额（基于已通过人数）
                 }
             }), 201
 

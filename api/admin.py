@@ -2515,15 +2515,25 @@ def admin_update_position(position_id):
                     'code': 'NO_UPDATE_FIELDS'
                 }), 400
 
-            # 5. 执行更新
+            # 5. 执行更新（增加状态条件检查，防止并发修改）
             conn.autocommit = False
             current_time = datetime.now()
             update_fields.append("updated_at = %s")
             update_values.append(current_time)
             update_values.append(position_id)
 
-            update_sql = f"UPDATE position SET {', '.join(update_fields)} WHERE position_id = %s"
+            update_sql = f"UPDATE position SET {', '.join(update_fields)} WHERE position_id = %s AND publish_status = '草稿'"
             cursor.execute(update_sql, update_values)
+            
+            # 检查是否真的更新了记录（rowcount为0表示状态已变更或被其他操作修改）
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': '岗位状态已变更，无法更新（可能已被发布或修改）',
+                    'code': 'STATUS_CHANGED'
+                }), 409
+            
             conn.commit()
 
             # 6. 记录操作日志
@@ -2623,7 +2633,7 @@ def admin_close_position(position_id):
                     'code': 'INVALID_STATUS'
                 }), 400
 
-            # 3. 执行关闭操作
+            # 3. 执行关闭操作（增加状态条件检查，防止并发修改）
             conn.autocommit = False
             current_time = datetime.now()
             cursor.execute("""
@@ -2632,7 +2642,18 @@ def admin_close_position(position_id):
                     publish_time = NULL,
                     updated_at = %s
                 WHERE position_id = %s
+                  AND publish_status = '已发布'
             """, (current_time, position_id))
+            
+            # 检查是否真的更新了记录（rowcount为0表示状态已变更或被其他操作修改）
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': '岗位状态已变更，无法关闭（可能已被关闭或修改）',
+                    'code': 'STATUS_CHANGED'
+                }), 409
+            
             conn.commit()
 
             # 4. 记录操作日志

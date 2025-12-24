@@ -1094,14 +1094,25 @@ def update_position(position_id):
             # 添加岗位ID条件
             update_values.append(position_id)
 
-            # 构建更新SQL
+            # 构建更新SQL（增加状态条件检查，防止并发修改）
             update_sql = f"""
                 UPDATE position 
                 SET {', '.join(update_fields)}
                 WHERE position_id = %s
+                  AND publish_status = '已发布'
             """
 
             cursor.execute(update_sql, update_values)
+            
+            # 检查是否真的更新了记录（rowcount为0表示状态已变更或被其他操作修改）
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': '岗位状态已变更，无法更新（可能已被关闭或修改）',
+                    'code': 'STATUS_CHANGED'
+                }), 409
+            
             conn.commit()
 
             # 7. 查询更新后的数据
@@ -1387,7 +1398,7 @@ def close_position(position_id):
                     'code': 'INVALID_STATUS'
                 }), 400
 
-            # 5. 执行关闭操作
+            # 5. 执行关闭操作（增加状态条件检查，防止并发修改）
             conn.autocommit = False
             current_time = datetime.now()
             cursor.execute("""
@@ -1396,7 +1407,18 @@ def close_position(position_id):
                     publish_time = NULL,
                     updated_at = %s
                 WHERE position_id = %s
+                  AND publish_status = '已发布'
             """, (current_time, position_id))
+            
+            # 检查是否真的更新了记录（rowcount为0表示状态已变更或被其他操作修改）
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': '岗位状态已变更，无法关闭（可能已被关闭或修改）',
+                    'code': 'STATUS_CHANGED'
+                }), 409
+            
             conn.commit()
 
             # 6. 记录操作日志
@@ -1963,30 +1985,31 @@ def batch_review_applications():
                     })
                     continue
 
-                # 4.3 校验该申请是否属于当前教师发布的岗位，且状态为待审核
-                cursor.execute("""
-                    SELECT a.application_id FROM application a
-                    JOIN position p ON a.position_id = p.position_id
-                    WHERE a.application_id = %s 
-                      AND p.publisher_id = %s 
-                      AND a.application_status = '待审核'
-                """, (application_id, teacher_id))
-                valid_application = cursor.fetchone()
-
-                if not valid_application:
-                    fail_details.append({
-                        'application_id': application_id,
-                        'reason': '申请不存在、非待审核状态或非当前教师发布的岗位申请'
-                    })
-                    continue
-
-                # 4.4 执行更新操作
+                # 4.3 执行原子更新操作（使用状态条件检查，防止重复审核）
+                # 在UPDATE中直接检查状态和权限，确保原子性
                 cursor.execute("""
                     UPDATE application 
-                    SET application_status = %s, supervisor_feedback = %s
-                    WHERE application_id = %s
-                """, (status, feedback, application_id))
-                success_count += 1
+                    SET application_status = %s, 
+                        supervisor_feedback = %s,
+                        updated_at = NOW()
+                    WHERE application_id = %s 
+                      AND application_status = '待审核'
+                      AND EXISTS (
+                          SELECT 1 FROM position p 
+                          WHERE p.position_id = application.position_id 
+                            AND p.publisher_id = %s
+                      )
+                """, (status, feedback, application_id, teacher_id))
+
+                # 检查是否真的更新了记录（rowcount为0表示没有符合条件的记录）
+                if cursor.rowcount == 0:
+                    fail_details.append({
+                        'application_id': application_id,
+                        'reason': '申请不存在、已被其他老师审核或非当前教师发布的岗位申请'
+                    })
+                    continue
+                else:
+                    success_count += 1
 
             # 5. 提交事务
             conn.commit()
@@ -2230,35 +2253,35 @@ def review_workload(workload_id):
             teacher_id = teacher_info['teacher_id']
             teacher_name = teacher_info['name']
 
-            # 2.2 校验该工作量是否属于当前教师发布的岗位，且状态为待确认（排除草稿岗位）
-            cursor.execute("""
-                SELECT w.workload_id FROM workload w
-                JOIN position p ON w.position_id = p.position_id
-                WHERE w.workload_id = %s 
-                  AND p.publisher_id = %s 
-                  AND w.workload_status = '待确认'
-                  AND p.publish_status != '草稿'
-            """, (workload_id, teacher_id))
-            valid_workload = cursor.fetchone()
-
-            if not valid_workload:
-                return jsonify({
-                    'success': False,
-                    'error': '工作量不存在、非待确认状态或非当前教师发布的岗位工作量',
-                    'code': 'INVALID_WORKLOAD'
-                }), 403
-
-            # 2.3 执行更新操作（包含确认时间和确认人）
+            # 2.2 执行原子更新操作（使用状态条件检查，防止重复审核）
             current_time = datetime.now()
             cursor.execute("""
                 UPDATE workload 
                 SET workload_status = %s,
                     supervisor_comment = %s,
                     work_attitude_score = %s,
-                    confirmed_by = %s,  # 存储teacher_id，若需存储姓名可改为teacher_name
-                    confirmation_time = %s
-                WHERE workload_id = %s
-            """, (new_status, comment, score, teacher_id, current_time, workload_id))
+                    confirmed_by = %s,
+                    confirmation_time = %s,
+                    updated_at = %s
+                WHERE workload_id = %s 
+                  AND workload_status = '待确认'
+                  AND EXISTS (
+                      SELECT 1 FROM position p 
+                      WHERE p.position_id = workload.position_id 
+                        AND p.publisher_id = %s
+                        AND p.publish_status != '草稿'
+                  )
+            """, (new_status, comment, score, teacher_id, current_time, current_time, workload_id, teacher_id))
+
+            # 检查是否真的更新了记录（rowcount为0表示没有符合条件的记录）
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return jsonify({
+                    'success': False,
+                    'error': '工作量不存在、已被审核或非当前教师发布的岗位工作量',
+                    'code': 'INVALID_WORKLOAD'
+                }), 403
+
             conn.commit()
 
             # 3. 记录操作日志
