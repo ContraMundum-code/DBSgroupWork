@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>教师端首页 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.3/echarts.min.js"></script>
+    <style>
+        /* 页面特定样式 */
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+        }
+
+        .card-title {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .card-number {
+            font-size: 28px;
+            font-weight: 600;
+            color: #C90719;
+        }
+
+        .quick-actions {
+            margin-top: 30px;
+        }
+
+        .action-btn {
+            display: inline-block;
+            padding: 10px 18px;
+            margin-right: 12px;
+            background-color: #1890ff;
+            color: #fff;
+            border-radius: 4px;
+            font-size: 14px;
+            text-decoration: none;
+        }
+
+        .action-btn:hover {
+            background-color: #1677cc;
+        }
+
+        .charts-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .chart-card {
+            background-color: #fff;
+            border-radius: 6px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .chart-container {
+            width: 100%;
+            height: 400px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li class="active">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">欢迎您，岗位负责人老师</div>
+
+        <!-- 统计卡片 -->
+        <div class="card-grid">
+            <div class="card">
+                <div class="card-title">当前发布岗位</div>
+                <div class="card-number" id="published-positions">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">待审核申请</div>
+                <div class="card-number" id="pending-applications">0</div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">待审核工作量</div>
+                <div class="card-number" id="pending-workloads">0</div>
+            </div>
+        </div>
+
+        <!-- 快捷操作 -->
+        <div class="quick-actions">
+            <a href="/teacher/publish" class="action-btn">发布新岗位</a>
+            <a href="/teacher/applications" class="action-btn">进入申请审核</a>
+            <a href="/teacher/workload-review" class="action-btn">审核工作量</a>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-container">
+            <!-- 岗位申请热度图 -->
+            <div class="chart-card">
+                <div class="chart-title">岗位申请热度图</div>
+                <div id="position-heatmap-chart" class="chart-container"></div>
+            </div>
+
+            <!-- 奖学金发放统计饼图 -->
+            <div class="chart-card">
+                <div class="chart-title">奖学金发放统计饼图</div>
+                <div id="scholarship-pie-chart" class="chart-container"></div>
+            </div>
+
+            <!-- 工作量完成趋势线 -->
+            <div class="chart-card">
+                <div class="chart-title">工作量完成趋势线</div>
+                <div id="workload-trend-chart" class="chart-container"></div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 加载统计数据
+    async function loadDashboardStats() {
+        // 显示加载状态（静默加载，不显示全屏提示）
+        try {
+            // 获取已发布岗位数
+            const posData = await safeApiCall('/api/teacher/positions?status=已发布&page_size=1', {
+                method: 'GET'
+            });
+            document.getElementById('published-positions').innerText = posData && posData.success ? (posData.data.summary?.published || 0) : 0;
+
+            // 获取待审核申请数
+            const appData = await safeApiCall('/api/teacher/applications?page_size=1', {
+                method: 'GET'
+            });
+            document.getElementById('pending-applications').innerText = appData && appData.success ? (appData.data.pagination?.total || 0) : 0;
+
+            // 获取待审核工作量数
+            const workloadData = await safeApiCall('/api/teacher/workload?page_size=1', {
+                method: 'GET'
+            });
+            document.getElementById('pending-workloads').innerText = workloadData && workloadData.success ? (workloadData.data.pagination?.total || 0) : 0;
+
+        } catch (err) {
+            console.error(err);
+            // 不显示错误，保持页面正常运行
+        }
+    }
+
+    // 初始化岗位申请热度图
+    async function initPositionHeatmap() {
+        try {
+            const response = await safeApiCall('/api/teacher/dashboard/position-heatmap', {
+                method: 'GET'
+            });
+
+            if (!response || !response.success || !response.data) {
+                console.error('获取岗位申请热度图数据失败');
+                return;
+            }
+
+            const { xData, yData, data } = response.data;
+
+            if (!xData || !yData || !data || xData.length === 0 || yData.length === 0) {
+                console.warn('岗位申请热度图数据为空');
+                return;
+            }
+
+            const chartDom = document.getElementById('position-heatmap-chart');
+            const myChart = echarts.init(chartDom);
+
+            const option = {
+                title: {
+                    text: '岗位申请热度图',
+                    left: 'center'
+                },
+                tooltip: {
+                    position: 'top',
+                    formatter: function (params) {
+                        const xVal = xData[params.data[0]];
+                        const yVal = yData[params.data[1]];
+                        const value = params.data[2];
+                        return `${xVal}-${yVal}<br/>申请人数: ${value}`;
+                    }
+                },
+                grid: {
+                    height: '50%',
+                    top: '10%'
+                },
+                xAxis: {
+                    type: 'category',
+                    data: xData,
+                    splitArea: {
+                        show: true
+                    }
+                },
+                yAxis: {
+                    type: 'category',
+                    data: yData,
+                    splitArea: {
+                        show: true
+                    }
+                },
+                visualMap: {
+                    min: 0,
+                    max: data.length > 0 ? Math.max(...data.map(d => d[2])) : 1,
+                    calculable: true,
+                    orient: 'horizontal',
+                    left: 'center',
+                    bottom: '15%',
+                    inRange: {
+                        color: ['#e0f7fa', '#00695c']
+                    }
+                },
+                series: [{
+                    name: '申请人数',
+                    type: 'heatmap',
+                    data: data,
+                    label: {
+                        show: true
+                    },
+                    emphasis: {
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    }
+                }]
+            };
+
+            myChart.setOption(option);
+
+            // 响应式
+            window.addEventListener('resize', function () {
+                myChart.resize();
+            });
+        } catch (err) {
+            console.error('初始化岗位申请热度图失败:', err);
+        }
+    }
+
+    // 初始化奖学金发放统计饼图
+    async function initScholarshipPie() {
+        try {
+            const response = await safeApiCall('/api/teacher/dashboard/scholarship-pie', {
+                method: 'GET'
+            });
+
+            if (!response || !response.success || !response.data) {
+                console.error('获取奖学金发放统计饼图数据失败');
+                return;
+            }
+
+            const pieData = response.data || [];
+
+            if (pieData.length === 0) {
+                console.warn('奖学金发放统计饼图数据为空');
+                return;
+            }
+
+            const chartDom = document.getElementById('scholarship-pie-chart');
+            const myChart = echarts.init(chartDom);
+
+            const option = {
+                title: {
+                    text: '奖学金发放统计',
+                    left: 'center'
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: function (params) {
+                        const item = pieData.find(d => d.name === params.name);
+                        const amount = item ? item.amount : 0;
+                        return `${params.name}<br/>数量: ${params.value}<br/>金额: ¥${amount.toFixed(2)}`;
+                    }
+                },
+                legend: {
+                    orient: 'vertical',
+                    left: 'left',
+                    selectedMode: true
+                },
+                series: [
+                    {
+                        name: '发放状态',
+                        type: 'pie',
+                        radius: ['60px', '120px'],
+                        avoidLabelOverlap: false,
+                        itemStyle: {
+                            borderRadius: 10,
+                            borderColor: '#fff',
+                            borderWidth: 2
+                        },
+                        label: {
+                            show: true,
+                            formatter: '{b}: {c} ({d}%)'
+                        },
+                        emphasis: {
+                            label: {
+                                show: true,
+                                fontSize: '16',
+                                fontWeight: 'bold'
+                            }
+                        },
+                        labelLine: {
+                            show: true
+                        },
+                        data: pieData.map(item => ({
+                            name: item.name,
+                            value: item.value,
+                            itemStyle: item.itemStyle
+                        }))
+                    }
+                ]
+            };
+
+            myChart.setOption(option);
+
+            // 响应式
+            window.addEventListener('resize', function () {
+                myChart.resize();
+            });
+        } catch (err) {
+            console.error('初始化奖学金发放统计饼图失败:', err);
+        }
+    }
+
+    // 初始化工作量完成趋势线
+    async function initWorkloadTrend() {
+        try {
+            const response = await safeApiCall('/api/teacher/dashboard/workload-trend', {
+                method: 'GET'
+            });
+
+            if (!response || !response.success || !response.data) {
+                console.error('获取工作量完成趋势线数据失败');
+                return;
+            }
+
+            const { months, hours } = response.data || {};
+
+            if (!months || !hours || months.length === 0) {
+                console.warn('工作量完成趋势线数据为空');
+                return;
+            }
+
+            const chartDom = document.getElementById('workload-trend-chart');
+            const myChart = echarts.init(chartDom);
+
+            const option = {
+                title: {
+                    text: '工作量完成趋势',
+                    left: 'center'
+                },
+                tooltip: {
+                    trigger: 'axis',
+                    formatter: function (params) {
+                        const param = params[0];
+                        return `${param.axisValue}<br/>${param.seriesName}: ${param.value} 小时`;
+                    }
+                },
+                xAxis: {
+                    type: 'category',
+                    data: months,
+                    boundaryGap: false
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '工作量（小时）',
+                    nameLocation: 'middle',
+                    nameGap: 50
+                },
+                series: [
+                    {
+                        name: '已完成工作量',
+                        type: 'line',
+                        smooth: true,
+                        lineStyle: {
+                            color: '#2196f3'
+                        },
+                        itemStyle: {
+                            color: '#2196f3'
+                        },
+                        areaStyle: {
+                            color: {
+                                type: 'linear',
+                                x: 0,
+                                y: 0,
+                                x2: 0,
+                                y2: 1,
+                                colorStops: [
+                                    { offset: 0, color: 'rgba(33, 150, 243, 0.3)' },
+                                    { offset: 1, color: 'rgba(33, 150, 243, 0.1)' }
+                                ]
+                            }
+                        },
+                        data: hours,
+                        markPoint: {
+                            data: [
+                                { type: 'max', name: '最大值' },
+                                { type: 'min', name: '最小值' }
+                            ]
+                        }
+                    }
+                ]
+            };
+
+            myChart.setOption(option);
+
+            // 响应式
+            window.addEventListener('resize', function () {
+                myChart.resize();
+            });
+        } catch (err) {
+            console.error('初始化工作量完成趋势线失败:', err);
+        }
+    }
+
+    // 页面加载完成后初始化所有图表
+    window.addEventListener('DOMContentLoaded', function () {
+        loadDashboardStats();
+        initPositionHeatmap();
+        initScholarshipPie();
+        initWorkloadTrend();
+    });
+</script>
+
+</body>
+</html>

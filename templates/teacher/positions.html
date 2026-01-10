@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>我的岗位 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <style>
+        /* 页面特定样式 */
+        .action-bar {
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li class="active">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">我的岗位</div>
+
+        <div class="action-bar">
+            <a href="/teacher/publish" class="btn">+ 发布新岗位</a>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>岗位名称</th>
+                    <th>岗位类型</th>
+                    <th>招募人数</th>
+                    <th>已申请</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="positions-table-body">
+                <tr><td colspan="6" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadPositions();
+    }
+
+    // 获取状态样式类
+    function getStatusClass(status) {
+        switch(status) {
+            case '已发布': return 'published';
+            case '草稿': return 'draft';
+            case '已关闭': return 'closed';
+            default: return '';
+        }
+    }
+
+    // 加载岗位列表
+    async function loadPositions() {
+        const tbody = document.getElementById('positions-table-body');
+        showTableLoading(tbody, 6);
+        
+        try {
+            const data = await safeApiCall('/api/teacher/positions?page_size=50', {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取岗位列表失败') + '</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+
+            if (data.data.positions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">暂无岗位记录</td></tr>';
+                return;
+            }
+
+            data.data.positions.forEach(pos => {
+                const status = pos.publish_status || '草稿';
+                const statusClass = getStatusClass(status);
+                const appliedCount = pos.total_applications || 0;
+                const passedCount = pos.passed_applications || 0;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${pos.position_name || '-'}</td>
+                    <td>${pos.position_type || '-'}</td>
+                    <td>${pos.required_count || 0}</td>
+                    <td>${appliedCount}（已通过：${passedCount}）</td>
+                    <td class="status ${statusClass}">${status}</td>
+                    <td>
+                        <a href="/teacher/position-detail?id=${pos.position_id}" class="action-btn">查看</a>
+                        ${status === '草稿' ? `
+                            <a href="/teacher/publish?id=${pos.position_id}" class="action-btn">编辑</a>
+                        ` : ''}
+                        ${status === '已发布' ? `
+                            <a href="/teacher/publish?id=${pos.position_id}" class="action-btn">编辑</a>
+                            <a class="action-btn" onclick="closePosition('${pos.position_id}')">下架</a>
+                        ` : ''}
+                        ${status === '草稿' ? `
+                            <a class="action-btn" onclick="publishPosition('${pos.position_id}')">发布</a>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取岗位列表失败");
+        }
+    }
+
+    // 发布岗位
+    async function publishPosition(positionId) {
+        if (!confirm("确定要发布该岗位吗？发布后将对学生可见。")) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/teacher/positions/${positionId}/publish`, {
+                method: 'POST'
+            });
+
+            if (result && result.success) {
+                alert("岗位发布成功！");
+                loadPositions();
+            } else {
+                alert(result?.error || "发布失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("发布失败，请稍后重试");
+        }
+    }
+
+    // 关闭岗位
+    async function closePosition(positionId) {
+        if (!confirm("确定要下架该岗位吗？下架后学生将无法申请。")) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/teacher/positions/${positionId}/close`, {
+                method: 'POST'
+            });
+
+            if (result && result.success) {
+                alert("岗位已下架！");
+                loadPositions();
+            } else {
+                alert(result?.error || "下架失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("下架失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

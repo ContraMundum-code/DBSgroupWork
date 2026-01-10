@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>历史记录 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li class="active">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">历史记录</div>
+
+        <!-- 岗位历史 -->
+        <div class="card">
+            <div class="card-title">岗位发布历史（已关闭）</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>岗位名称</th>
+                        <th>岗位类型</th>
+                        <th>招募人数</th>
+                        <th>申请人数</th>
+                        <th>状态</th>
+                    </tr>
+                </thead>
+                <tbody id="position-history-body">
+                    <tr><td colspan="5" style="text-align: center; padding: 40px;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 工作量审核历史 -->
+        <div class="card">
+            <div class="card-title">工作量审核历史（已确认/已驳回）</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>学生姓名</th>
+                        <th>岗位名称</th>
+                        <th>工作日期</th>
+                        <th>工作时长</th>
+                        <th>审核结果</th>
+                    </tr>
+                </thead>
+                <tbody id="workload-history-body">
+                    <tr><td colspan="5" style="text-align: center; padding: 40px;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 加载历史记录
+    async function loadHistory() {
+        try {
+            // 加载已关闭的岗位
+            const posData = await safeApiCall('/api/teacher/positions?status=已关闭&page_size=50', {
+                method: 'GET'
+            });
+
+            const posTbody = document.getElementById('position-history-body');
+            if (posData && posData.success && posData.data.positions.length > 0) {
+                posTbody.innerHTML = '';
+                posData.data.positions.forEach(pos => {
+                    const appliedCount = pos.total_applications || 0;
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${pos.position_name || '-'}</td>
+                        <td>${pos.position_type || '-'}</td>
+                        <td>${pos.required_count || 0}</td>
+                        <td>${appliedCount}</td>
+                        <td class="status closed">已关闭</td>
+                    `;
+                    posTbody.appendChild(tr);
+                });
+            } else {
+                posTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">暂无历史岗位</td></tr>';
+            }
+
+            // 加载已审核的工作量（已确认或已驳回）
+            const workloadTbody = document.getElementById('workload-history-body');
+            showTableLoading(workloadTbody, 5);
+            
+            // 分别获取已确认和已驳回的工作量，然后合并显示
+            const [confirmedData, rejectedData] = await Promise.all([
+                safeApiCall('/api/teacher/workload?status=已确认&page_size=200', {
+                    method: 'GET'
+                }),
+                safeApiCall('/api/teacher/workload?status=已驳回&page_size=200', {
+                    method: 'GET'
+                })
+            ]);
+            
+            // 合并已确认和已驳回的工作量
+            const reviewedWorkloads = [];
+            if (confirmedData && confirmedData.success && confirmedData.data.workloads) {
+                reviewedWorkloads.push(...confirmedData.data.workloads);
+            }
+            if (rejectedData && rejectedData.success && rejectedData.data.workloads) {
+                reviewedWorkloads.push(...rejectedData.data.workloads);
+            }
+
+            if (reviewedWorkloads.length > 0) {
+                // 按工作日期倒序排序
+                reviewedWorkloads.sort((a, b) => {
+                    const dateA = new Date(a.work_date || 0);
+                    const dateB = new Date(b.work_date || 0);
+                    return dateB - dateA;
+                });
+                
+                workloadTbody.innerHTML = '';
+                reviewedWorkloads.forEach(workload => {
+                    const statusClass = workload.workload_status === '已确认' ? 'approved' : 'rejected';
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${workload.student_name || '-'}</td>
+                        <td>${workload.position_name || workload.position_id || '-'}</td>
+                        <td>${workload.work_date || '-'}</td>
+                        <td>${workload.work_hours || 0} 小时</td>
+                        <td class="status ${statusClass}">${workload.workload_status || '-'}</td>
+                    `;
+                    workloadTbody.appendChild(tr);
+                });
+            } else {
+                workloadTbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 40px;">暂无历史工作量记录</td></tr>';
+            }
+
+        } catch (err) {
+            console.error(err);
+            alert("获取历史记录失败");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', loadHistory);
+</script>
+
+</body>
+</html>

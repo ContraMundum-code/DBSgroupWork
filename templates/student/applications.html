@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>我的申请 - 信息管理系岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <style>
+        /* 页面特定样式 */
+        .btn-cancel {
+            background-color: #fff1f0;
+            color: #cf1322;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">学生端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/student/dashboard'">首页概览</li>
+            <li onclick="location.href='/student/positions'">招聘岗位</li>
+            <li class="active">我的申请</li>
+            <li onclick="location.href='/student/workload'">工作量填报</li>
+            <li onclick="location.href='/student/scholarships'">奖学金查询</li>
+            <li onclick="location.href='/student/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 右侧内容 -->
+    <div class="content">
+        <div class="page-title">我的申请</div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>申请编号</th>
+                        <th>岗位名称</th>
+                        <th>指导教师</th>
+                        <th>申请时间</th>
+                        <th>状态</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="applications-table-body">
+                    <tr><td colspan="6" style="text-align: center; padding: 40px;">加载中...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 获取状态样式类
+    function getStatusClass(status) {
+        switch(status) {
+            case '待审核': return 'status-pending';
+            case '已通过': return 'status-approved';
+            case '已拒绝': return 'status-rejected';
+            case '已撤回': return 'status-rejected';
+            default: return '';
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('student');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadApplications();
+    }
+
+    // 加载申请列表
+    async function loadApplications() {
+        const tbody = document.getElementById('applications-table-body');
+        showTableLoading(tbody, 6);
+        
+        try {
+            const res = await safeApiCall('/api/student/applications?page_size=50', {
+                method: 'GET'
+            });
+            
+            if (!res || !res.success) {
+                if (res && res.error) {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (res.error || '获取申请列表失败') + '</td></tr>';
+                } else {
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">获取申请列表失败</td></tr>';
+                }
+                return;
+            }
+            
+            const data = res;
+
+            tbody.innerHTML = '';
+
+            if (data.data.applications.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">暂无申请记录</td></tr>';
+                return;
+            }
+
+            data.data.applications.forEach(app => {
+                const status = app.application_status || '待审核';
+                const statusClass = getStatusClass(status);
+                const canCancel = status === '待审核';
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${app.application_no || app.application_id || '-'}</td>
+                    <td>${app.position_name || '-'}</td>
+                    <td>${app.publisher_name || '-'}</td>
+                    <td>${app.application_time || '-'}</td>
+                    <td class="${statusClass}">${status}</td>
+                    <td>
+                        <button class="action-btn btn-view" onclick="viewApplication(${app.application_id})">查看</button>
+                        ${canCancel ? `<button class="action-btn btn-cancel" onclick="cancelApplication(${app.application_id})">撤回</button>` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取申请列表失败");
+        }
+    }
+
+    function viewApplication(applicationId) {
+        // 跳转到申请详情页
+        window.location.href = `/student/application-detail?id=${applicationId}`;
+    }
+
+    async function cancelApplication(applicationId) {
+        if (!confirm("确定要撤回该申请吗？撤回后无法恢复。")) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/student/applications/${applicationId}/cancel`, {
+                method: 'PUT'
+            });
+
+            if (result && result.success) {
+                alert("申请撤回成功！");
+                loadApplications(); // 重新加载列表
+            } else {
+                alert(result?.error || "撤回申请失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("撤回申请失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

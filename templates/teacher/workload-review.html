@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>工作量审核 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li onclick="location.href='/teacher/applications'">申请审核</li>
+            <li class="active">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">工作量审核</div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>学生姓名</th>
+                    <th>学号</th>
+                    <th>所属岗位</th>
+                    <th>工作日期</th>
+                    <th>工作时长（小时）</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="workload-table-body">
+                <tr><td colspan="7" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadWorkloads();
+    }
+
+    // 获取状态样式类
+    function getWorkloadStatusClass(status) {
+        switch(status) {
+            case '待确认': return 'pending';
+            case '已确认': return 'approved';
+            case '已驳回': return 'rejected';
+            default: return '';
+        }
+    }
+
+    // 加载工作量列表
+    async function loadWorkloads() {
+        const tbody = document.getElementById('workload-table-body');
+        showTableLoading(tbody, 7);
+        
+        try {
+            const data = await safeApiCall('/api/teacher/workload?page_size=50', {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取工作量列表失败') + '</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+
+            if (!data.data || !data.data.workloads || data.data.workloads.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;">暂无待审核工作量</td></tr>';
+                return;
+            }
+
+            data.data.workloads.forEach(workload => {
+                const status = workload.workload_status || '待确认';
+                const statusClass = getWorkloadStatusClass(status);
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${workload.student_name || '-'}</td>
+                    <td>${workload.student_id || '-'}</td>
+                    <td>${workload.position_name || '-'}</td>
+                    <td>${workload.work_date || '-'}</td>
+                    <td>${workload.work_hours || 0}</td>
+                    <td class="status ${statusClass}">${status}</td>
+                    <td>
+                        <a href="/teacher/workload-detail?id=${workload.workload_id}" class="action-btn">查看</a>
+                        ${status === '待确认' ? `
+                            <a class="action-btn" onclick="reviewWorkload(${workload.workload_id}, '已确认')">确认</a>
+                            <a class="action-btn" onclick="reviewWorkload(${workload.workload_id}, '已驳回')">驳回</a>
+                        ` : ''}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取工作量列表失败");
+        }
+    }
+
+    // 审核工作量
+    async function reviewWorkload(workloadId, status) {
+        let comment = '';
+        let score = null;
+
+        if (status === '已确认') {
+            const scoreInput = prompt("请输入工作态度评分（1-5分）：");
+            if (scoreInput === null) return;
+            score = parseInt(scoreInput);
+            if (isNaN(score) || score < 1 || score > 5) {
+                alert("评分必须是1-5的整数");
+                return;
+            }
+            comment = prompt("请输入评语（可选）：") || '';
+        } else {
+            comment = prompt("请输入驳回原因：");
+            if (comment === null) return;
+        }
+
+        if (!confirm(`确定要${status === '已确认' ? '确认' : '驳回'}该工作量记录吗？`)) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/teacher/workload/${workloadId}/review`, {
+                method: 'PUT',
+                body: JSON.stringify({
+                    status: status,
+                    comment: comment || '',
+                    score: score
+                })
+            });
+
+            if (result && result.success) {
+                alert(status === '已确认' ? "工作量已确认！" : "工作量已驳回！");
+                loadWorkloads();
+            } else {
+                alert(result?.error || "操作失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("操作失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

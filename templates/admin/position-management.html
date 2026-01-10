@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>岗位管理 - 管理员端</title>
+    <link rel="stylesheet" href="/static/common.css">
+</head>
+
+<body>
+
+<!-- 顶部 -->
+<div class="admin-header">
+    <div class="title">信息管理系岗位管理系统 · 管理员端</div>
+    <div>管理员：admin</div>
+</div>
+
+<div class="admin-layout">
+
+    <!-- 侧边栏 -->
+    <div class="admin-sidebar">
+        <div class="admin-sidebar-title">管理员端系统</div>
+        <a href="/admin/dashboard">系统概览</a>
+        <a href="/admin/user-management">用户管理</a>
+        <a href="/admin/position-management" class="active">岗位管理</a>
+        <a href="/admin/scholarship-management">奖学金管理</a>
+        <a href="/admin/system-config">系统配置</a>
+        <a href="/" onclick="event.preventDefault(); if(confirm('确定要退出登录吗？')) { localStorage.removeItem('access_token'); window.location.href='/'; } return false;">退出登录</a>
+    </div>
+
+    <!-- 内容 -->
+    <div class="content">
+        <div class="page-title">岗位管理</div>
+
+        <!-- 筛选栏 -->
+        <div class="filter-bar">
+            <select id="status-filter">
+                <option value="">全部状态</option>
+                <option value="草稿">待审核（草稿）</option>
+                <option value="已发布">已发布</option>
+                <option value="已关闭">已下架</option>
+            </select>
+
+            <input type="text" id="keyword-filter" placeholder="请输入岗位名称 / 教师姓名">
+
+            <button onclick="loadPositions()">查询</button>
+        </div>
+
+        <!-- 表格 -->
+        <table>
+            <thead>
+                <tr>
+                    <th>岗位ID</th>
+                    <th>岗位名称</th>
+                    <th>发布教师</th>
+                    <th>招募人数</th>
+                    <th>已申请</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+
+            <tbody id="positions-table-body">
+                <tr><td colspan="7" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script>
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('admin');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadPositions();
+    }
+
+    // 加载岗位列表
+    async function loadPositions() {
+        const status = document.getElementById('status-filter').value;
+        const keyword = document.getElementById('keyword-filter').value.trim();
+
+        const tbody = document.getElementById('positions-table-body');
+        showTableLoading(tbody, 7);
+        
+        try {
+            let url = `/api/admin/positions?page_size=50`;
+            if (status) url += `&publish_status=${status}`;
+            if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+
+            const data = await safeApiCall(url, {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取岗位列表失败') + '</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+
+            if (data.data.positions.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 40px;">暂无岗位数据</td></tr>';
+                return;
+            }
+
+            data.data.positions.forEach(pos => {
+                const status = pos.publish_status || '草稿';
+                const statusClass = status === '草稿' ? 'pending' : (status === '已发布' ? 'published' : 'offline');
+                const appliedCount = pos.total_applications || 0;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${pos.position_id || '-'}</td>
+                    <td>${pos.position_name || '-'}</td>
+                    <td>${pos.teacher_name || pos.teacher_id || '-'}</td>
+                    <td>${pos.required_count || 0}</td>
+                    <td>${appliedCount}</td>
+                    <td><span class="status ${statusClass}">${status}</span></td>
+                    <td>
+                        ${status === '草稿' ? `
+                            <button class="action-btn btn-edit" onclick="editPosition('${pos.position_id}')">编辑</button>
+                            <button class="action-btn btn-approve" onclick="publishPosition('${pos.position_id}')">通过并发布</button>
+                        ` : ''}
+                        ${status === '已发布' ? `
+                            <button class="action-btn btn-offline" onclick="closePosition('${pos.position_id}')">下架</button>
+                        ` : ''}
+                        <button class="action-btn btn-view" onclick="viewPosition('${pos.position_id}')">查看</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取岗位列表失败");
+        }
+    }
+
+    // 发布岗位（管理员审核通过）
+    async function publishPosition(positionId) {
+        if (!confirm("确定要通过并发布该岗位吗？发布后将对学生可见。")) {
+            return;
+        }
+
+        showLoading('正在发布岗位...');
+        
+        try {
+            const result = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}/publish`, {
+                method: 'POST'
+            });
+
+            hideLoading();
+            
+            if (result && result.success) {
+                alert("岗位已发布！");
+                loadPositions();
+            } else {
+                alert(result?.error || "发布失败");
+            }
+        } catch (err) {
+            hideLoading();
+            console.error(err);
+            alert("发布失败，请稍后重试");
+        }
+    }
+
+    // 关闭岗位
+    async function closePosition(positionId) {
+        if (!confirm("确定要下架该岗位吗？下架后学生将无法申请。")) {
+            return;
+        }
+
+        try {
+            const result = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}/close`, {
+                method: 'POST'
+            });
+
+            if (result && result.success) {
+                alert("岗位已下架！");
+                loadPositions();
+            } else {
+                alert(result?.error || "下架失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("下架失败，请稍后重试");
+        }
+    }
+
+    // 编辑岗位（打开编辑模态框）
+    async function editPosition(positionId) {
+        try {
+            const data = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}`, {
+                method: 'GET'
+            });
+            
+            if (!data || !data.success) {
+                alert(data?.error || '获取岗位详情失败');
+                return;
+            }
+            
+            const position = data.data.position;
+            
+            // 检查状态
+            if (position.publish_status !== '草稿') {
+                alert('只能编辑草稿状态的岗位');
+                return;
+            }
+            
+            // 创建编辑模态框
+            const modal = document.createElement('div');
+            modal.id = 'edit-position-modal';
+            modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:flex;align-items:center;justify-content:center;overflow-y:auto;';
+            modal.innerHTML = `
+                <div style="background:white;padding:30px;border-radius:8px;width:700px;max-width:90%;margin:20px;max-height:90vh;overflow-y:auto;">
+                    <h3 style="margin-top:0;">编辑岗位</h3>
+                    <form id="edit-position-form" style="font-size:14px;">
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">岗位名称 *</label>
+                            <input type="text" id="edit-position-name" value="${(position.position_name || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">岗位类型 *</label>
+                            <select id="edit-position-type" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                                <option value="">请选择</option>
+                                <option value="助教" ${position.position_type === '助教' ? 'selected' : ''}>助教</option>
+                                <option value="助研" ${position.position_type === '助研' ? 'selected' : ''}>助研</option>
+                            </select>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">学年 *</label>
+                            <input type="text" id="edit-academic-year" value="${(position.academic_year || '').replace(/"/g, '&quot;')}" placeholder="如：2024-2025" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">招募人数 *</label>
+                            <input type="number" id="edit-required-count" value="${position.required_count || ''}" min="1" max="100" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">工作量要求（小时） *</label>
+                            <input type="number" id="edit-workload-requirement" value="${position.workload_requirement || ''}" step="0.01" min="0" max="999.99" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">奖学金金额（元） *</label>
+                            <input type="number" id="edit-salary-amount" value="${position.salary_amount || ''}" step="0.01" min="0" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">岗位描述 *</label>
+                            <textarea id="edit-description" rows="4" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>${(position.description || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">申请要求 *</label>
+                            <textarea id="edit-requirements" rows="4" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>${(position.requirements || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</textarea>
+                        </div>
+                        <div style="margin-bottom:15px;">
+                            <label style="display:block;margin-bottom:5px;font-weight:bold;">联系方式 *</label>
+                            <input type="text" id="edit-contact-info" value="${(position.contact_info || '').replace(/"/g, '&quot;')}" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px;" required>
+                        </div>
+                        <div style="text-align:right;margin-top:20px;">
+                            <button type="button" onclick="closeEditModal()" style="padding:8px 16px;background:#f0f0f0;border:none;border-radius:4px;cursor:pointer;margin-right:10px;">取消</button>
+                            <button type="button" onclick="savePositionEdit('${positionId}')" style="padding:8px 16px;background:#52c41a;color:white;border:none;border-radius:4px;cursor:pointer;margin-right:10px;">保存修改</button>
+                            <button type="button" onclick="saveAndPublishPosition('${positionId}')" style="padding:8px 16px;background:#C90719;color:white;border:none;border-radius:4px;cursor:pointer;">保存并发布</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            // 点击模态框外部区域关闭
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) {
+                    closeEditModal();
+                }
+            });
+            
+        } catch (err) {
+            console.error(err);
+            alert("获取岗位详情失败");
+        }
+    }
+
+    // 关闭编辑模态框
+    function closeEditModal() {
+        const modal = document.getElementById('edit-position-modal');
+        if (modal) {
+            modal.remove();
+        }
+    }
+
+    // 保存岗位修改
+    async function savePositionEdit(positionId) {
+        const form = document.getElementById('edit-position-form');
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+
+        const updateData = {
+            position_name: document.getElementById('edit-position-name').value.trim(),
+            position_type: document.getElementById('edit-position-type').value,
+            academic_year: document.getElementById('edit-academic-year').value.trim(),
+            required_count: parseInt(document.getElementById('edit-required-count').value),
+            workload_requirement: parseFloat(document.getElementById('edit-workload-requirement').value),
+            salary_amount: parseFloat(document.getElementById('edit-salary-amount').value),
+            description: document.getElementById('edit-description').value.trim(),
+            requirements: document.getElementById('edit-requirements').value.trim(),
+            contact_info: document.getElementById('edit-contact-info').value.trim()
+        };
+
+        try {
+            const result = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}`, {
+                method: 'PUT',
+                body: JSON.stringify(updateData)
+            });
+
+            if (result && result.success) {
+                alert('岗位信息已保存！');
+                closeEditModal();
+                loadPositions();
+            } else {
+                alert(result?.error || '保存失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("保存失败，请稍后重试");
+        }
+    }
+
+    // 保存并发布岗位
+    async function saveAndPublishPosition(positionId) {
+        if (!confirm("确定要保存并发布该岗位吗？发布后将对学生可见。")) {
+            return;
+        }
+
+        const form = document.getElementById('edit-position-form');
+        if (!form.checkValidity()) {
+            form.reportValidity();
+            return;
+        }
+
+        const updateData = {
+            position_name: document.getElementById('edit-position-name').value.trim(),
+            position_type: document.getElementById('edit-position-type').value,
+            academic_year: document.getElementById('edit-academic-year').value.trim(),
+            required_count: parseInt(document.getElementById('edit-required-count').value),
+            workload_requirement: parseFloat(document.getElementById('edit-workload-requirement').value),
+            salary_amount: parseFloat(document.getElementById('edit-salary-amount').value),
+            description: document.getElementById('edit-description').value.trim(),
+            requirements: document.getElementById('edit-requirements').value.trim(),
+            contact_info: document.getElementById('edit-contact-info').value.trim()
+        };
+
+        try {
+            // 先更新岗位信息
+            const updateResult = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}`, {
+                method: 'PUT',
+                body: JSON.stringify(updateData)
+            });
+
+            if (!updateResult || !updateResult.success) {
+                alert(updateResult?.error || '保存失败');
+                return;
+            }
+
+            // 再发布岗位
+            const publishResult = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}/publish`, {
+                method: 'POST'
+            });
+
+            if (publishResult && publishResult.success) {
+                alert('岗位已保存并发布！');
+                closeEditModal();
+                loadPositions();
+            } else {
+                alert(publishResult?.error || '发布失败');
+            }
+        } catch (err) {
+            console.error(err);
+            alert("保存并发布失败，请稍后重试");
+        }
+    }
+
+    // 查看岗位详情
+    async function viewPosition(positionId) {
+        try {
+            const data = await safeApiCall(`/api/admin/positions/${encodeURIComponent(positionId)}`, {
+                method: 'GET'
+            });
+            
+            if (!data || !data.success) {
+                alert(data?.error || '获取岗位详情失败');
+                return;
+            }
+            
+            const position = data.data.position;
+            const publisher = data.data.publisher;
+            const stats = data.data.statistics;
+            
+            // 创建模态框显示详情
+            const modal = document.createElement('div');
+            modal.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:flex;align-items:center;justify-content:center;overflow-y:auto;';
+            modal.innerHTML = `
+                <div style="background:white;padding:30px;border-radius:8px;width:700px;max-width:90%;margin:20px;max-height:90vh;overflow-y:auto;">
+                    <h3 style="margin-top:0;">岗位详情</h3>
+                    <div style="font-size:14px;">
+                        <div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">基本信息</h4>
+                            <div style="margin-bottom:5px;"><strong>岗位ID：</strong>${position.position_id}</div>
+                            <div style="margin-bottom:5px;"><strong>岗位名称：</strong>${position.position_name}</div>
+                            <div style="margin-bottom:5px;"><strong>岗位类型：</strong>${position.position_type}</div>
+                            <div style="margin-bottom:5px;"><strong>发布状态：</strong>${position.publish_status}</div>
+                            <div style="margin-bottom:5px;"><strong>发布时间：</strong>${position.publish_time || '-'}</div>
+                            <div style="margin-bottom:5px;"><strong>学年：</strong>${position.academic_year || '-'}</div>
+                            <div style="margin-bottom:5px;"><strong>招募人数：</strong>${position.required_count || 0} 人</div>
+                            <div style="margin-bottom:5px;"><strong>工作量要求：</strong>${position.workload_requirement || 0} 小时</div>
+                            <div><strong>奖学金金额：</strong>¥${position.salary_amount || 0}</div>
+                        </div>
+                        <div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">发布教师</h4>
+                            <div style="margin-bottom:5px;"><strong>姓名：</strong>${publisher.name || '-'}</div>
+                            <div style="margin-bottom:5px;"><strong>职称：</strong>${publisher.title || '-'}</div>
+                            <div style="margin-bottom:5px;"><strong>院系：</strong>${publisher.department || '-'}</div>
+                            <div><strong>办公室电话：</strong>${publisher.office_phone || '-'}</div>
+                        </div>
+                        <div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">申请统计</h4>
+                            <div style="margin-bottom:5px;"><strong>总申请数：</strong>${stats.total_applications || 0}</div>
+                            <div style="margin-bottom:5px;"><strong>已通过：</strong>${stats.passed_count || 0}</div>
+                            <div style="margin-bottom:5px;"><strong>待审核：</strong>${stats.pending_count || 0}</div>
+                            <div><strong>已拒绝：</strong>${stats.rejected_count || 0}</div>
+                        </div>
+                        ${position.description ? `<div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">岗位描述</h4><div style="white-space:pre-wrap;background:#f9f9f9;padding:10px;border-radius:4px;">${position.description}</div></div>` : ''}
+                        ${position.requirements ? `<div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">申请条件</h4><div style="white-space:pre-wrap;background:#f9f9f9;padding:10px;border-radius:4px;">${position.requirements}</div></div>` : ''}
+                        ${position.contact_info ? `<div style="margin-bottom:15px;"><h4 style="margin-bottom:8px;color:#003a8f;">联系方式</h4><div>${position.contact_info}</div></div>` : ''}
+                    </div>
+                    <div style="text-align:right;margin-top:20px;">
+                        ${position.publish_status === '草稿' ? `
+                            <button onclick="this.closest('div[style*=\"position:fixed\"]').remove(); editPosition('${position.position_id}');" style="padding:8px 16px;background:#003a8f;color:white;border:none;border-radius:4px;cursor:pointer;margin-right:10px;">编辑</button>
+                        ` : ''}
+                        <button onclick="this.closest('div[style*=\"position:fixed\"]').remove()" style="padding:8px 16px;background:#f0f0f0;border:none;border-radius:4px;cursor:pointer;" id="close-position-modal-btn">关闭</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            
+            // 添加关闭按钮事件监听（备用方案）
+            const closeBtn = document.getElementById('close-position-modal-btn');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    modal.remove();
+                });
+            }
+            
+            // 点击模态框外部区域也可以关闭
+            modal.addEventListener('click', function(e) {
+                if (e.target === modal) {
+                    modal.remove();
+                }
+            });
+            
+        } catch (err) {
+            console.error(err);
+            alert("获取岗位详情失败");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

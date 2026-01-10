@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>申请审核 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <style>
+        .link-btn {
+            background: none;
+            border: none;
+            padding: 0;
+            margin: 0;
+            color: #C90719;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .link-btn:hover {
+            text-decoration: underline;
+        }
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.45);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 16px;
+        }
+        .modal-overlay.open {
+            display: flex;
+        }
+        .modal-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 20px 24px;
+            max-height: 90vh;
+            overflow-y: auto;
+            width: min(900px, 100%);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+        .modal-header h3 {
+            margin: 0;
+            font-size: 18px;
+            color: #003a8f;
+        }
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            color: #666;
+        }
+        .section-title {
+            font-size: 15px;
+            margin: 18px 0 10px;
+            color: #003a8f;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 8px 12px;
+            font-size: 13px;
+        }
+        .info-item {
+            background: #f9f9f9;
+            padding: 8px 10px;
+            border-radius: 6px;
+        }
+        .info-label {
+            color: #666;
+            margin-right: 6px;
+        }
+        .sub-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            font-size: 13px;
+        }
+        .sub-table th, .sub-table td {
+            border: 1px solid #f0f0f0;
+            padding: 8px;
+        }
+        .empty-tip {
+            padding: 10px 0;
+            color: #999;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="layout">
+
+    <!-- 左侧菜单 -->
+    <div class="sidebar">
+        <div class="sidebar-title">教师端系统</div>
+        <ul class="menu">
+            <li onclick="location.href='/teacher/dashboard'">首页概览</li>
+            <li onclick="location.href='/teacher/positions'">我的岗位</li>
+            <li class="active">申请审核</li>
+            <li onclick="location.href='/teacher/workload-review'">工作量审核</li>
+            <li onclick="location.href='/teacher/history'">历史记录</li>
+            <li onclick="location.href='/teacher/profile'">个人中心</li>
+            <li onclick="logout()">退出登录</li>
+        </ul>
+    </div>
+
+    <!-- 内容区 -->
+    <div class="content">
+        <div class="page-title">申请审核</div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>学生姓名</th>
+                    <th>学号</th>
+                    <th>申请岗位</th>
+                    <th>申请时间</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="applications-table-body">
+                <tr><td colspan="6" style="text-align: center; padding: 40px;">加载中...</td></tr>
+            </tbody>
+        </table>
+
+    </div>
+</div>
+
+<script>
+    function logout() {
+        if (confirm("确定要退出登录吗？")) {
+            localStorage.removeItem("access_token");
+            window.location.href = "/";
+        }
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadApplications();
+    }
+
+    // 加载申请列表
+    async function loadApplications() {
+        const tbody = document.getElementById('applications-table-body');
+        showTableLoading(tbody, 6);
+        
+        try {
+            const data = await safeApiCall('/api/teacher/applications', {
+                method: 'GET'
+            });
+
+            if (!data || !data.success) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px; color: #cf1322;">' + (data?.error || '获取申请列表失败') + '</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = '';
+
+            if (data.data.applications.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px;">暂无待审核申请</td></tr>';
+                return;
+            }
+
+            data.data.applications.forEach(app => {
+                const status = app.application_status || '待审核';
+                const statusClass = status === '待审核' ? 'pending' : (status === '已通过' ? 'approved' : 'rejected');
+
+                const tr = document.createElement('tr');
+                const nameTd = document.createElement('td');
+                const nameBtn = document.createElement('button');
+                nameBtn.type = 'button';
+                nameBtn.className = 'link-btn';
+                nameBtn.textContent = app.student_name || '-';
+                nameBtn.addEventListener('click', () => showStudentDetails(app.student_id, app.student_name));
+                nameTd.appendChild(nameBtn);
+
+                const idTd = document.createElement('td');
+                idTd.textContent = app.student_id || '-';
+
+                const posTd = document.createElement('td');
+                posTd.textContent = app.position_name || '-';
+
+                const timeTd = document.createElement('td');
+                timeTd.textContent = app.application_time || '-';
+
+                const statusTd = document.createElement('td');
+                statusTd.className = `status ${statusClass}`;
+                statusTd.textContent = status;
+
+                const actionTd = document.createElement('td');
+                actionTd.innerHTML = `
+                    <a href="/teacher/application-detail?id=${app.application_id}" class="action-btn">查看</a>
+                    ${status === '待审核' ? `
+                        <a class="action-btn" onclick="reviewApplication(${app.application_id}, '已通过')">通过</a>
+                        <a class="action-btn" onclick="reviewApplication(${app.application_id}, '已拒绝')">驳回</a>
+                    ` : ''}
+                `;
+
+                tr.appendChild(nameTd);
+                tr.appendChild(idTd);
+                tr.appendChild(posTd);
+                tr.appendChild(timeTd);
+                tr.appendChild(statusTd);
+                tr.appendChild(actionTd);
+                tbody.appendChild(tr);
+            });
+
+        } catch (err) {
+            console.error(err);
+            alert("获取申请列表失败");
+        }
+    }
+
+    // 弹窗元素
+    const studentModal = document.createElement('div');
+    studentModal.id = 'student-detail-modal';
+    studentModal.className = 'modal-overlay';
+    studentModal.innerHTML = `
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="student-detail-title">学生详情</h3>
+                <button class="close-btn" onclick="closeStudentModal()">×</button>
+            </div>
+            <div id="student-detail-body" style="font-size:14px;">
+                <div style="text-align:center;padding:30px 0;">加载中...</div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(studentModal);
+
+    function renderInfoItem(label, value) {
+        return `<div class="info-item"><span class="info-label">${label}</span>${value ?? '-'}</div>`;
+    }
+
+    function renderTable(headers, rows) {
+        if (!rows || rows.length === 0) {
+            return `<div class="empty-tip">暂无数据</div>`;
+        }
+        const thead = headers.map(h => `<th>${h}</th>`).join('');
+        const body = rows.map(r => `<tr>${r.map(cell => `<td>${cell ?? '-'}</td>`).join('')}</tr>`).join('');
+        return `<table class="sub-table"><thead><tr>${thead}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    async function showStudentDetails(studentId, studentName = '') {
+        if (!studentId) {
+            alert('学生信息缺失');
+            return;
+        }
+        studentModal.classList.add('open');
+        const bodyEl = document.getElementById('student-detail-body');
+        const titleEl = document.getElementById('student-detail-title');
+        titleEl.textContent = `学生详情 ${studentName ? `- ${studentName}` : ''}`;
+        bodyEl.innerHTML = `<div style="text-align:center;padding:30px 0;" class="loading-inline">加载中...</div>`;
+
+        const result = await safeApiCall(`/api/teacher/students/${studentId}/details`, { method: 'GET' });
+        if (!result || !result.success) {
+            bodyEl.innerHTML = `<div class="empty-tip">${result?.error || '获取学生详情失败'}</div>`;
+            return;
+        }
+
+        const { basic_info, course_scores, research_achievements, training_progresses } = result.data || {};
+
+        const basicInfoHtml = `
+            <div class="info-grid">
+                ${renderInfoItem('学号', basic_info?.student_id)}
+                ${renderInfoItem('姓名', basic_info?.name)}
+                ${renderInfoItem('性别', basic_info?.gender === 'M' ? '男' : (basic_info?.gender === 'F' ? '女' : '-'))}
+                ${renderInfoItem('入学年份', basic_info?.enrollment_year)}
+                ${renderInfoItem('专业', basic_info?.major)}
+                ${renderInfoItem('邮箱', basic_info?.email)}
+                ${renderInfoItem('手机号', basic_info?.phone)}
+                ${renderInfoItem('当前GPA', basic_info?.current_gpa ?? '-')}
+                ${renderInfoItem('综合成绩', basic_info?.comprehensive_score ?? '-')}
+                ${renderInfoItem('档案转移', basic_info?.archive_transferred ? '已转移' : '未转移')}
+                ${renderInfoItem('全日制', basic_info?.is_full_time ? '是' : '否')}
+                ${renderInfoItem('已有奖学金', basic_info?.has_salary ? '是' : '否')}
+                ${renderInfoItem('延迟毕业', basic_info?.is_delayed ? '是' : '否')}
+                ${renderInfoItem('培养状态', basic_info?.student_status)}
+                ${renderInfoItem('导师ID', basic_info?.supervisor_id)}
+            </div>
+        `;
+
+        const courseTable = renderTable(
+            ['课程代码', '课程名称', '课程类型', '学分', '学期', '成绩', '绩点'],
+            (course_scores || []).map(item => [
+                item.course_code,
+                item.course_name,
+                item.course_type,
+                item.credit,
+                item.semester,
+                item.score,
+                item.grade_point
+            ])
+        );
+
+        const researchTable = renderTable(
+            ['成果类型', '标题', '来源', '作者排名', '总作者数', '发表日期'],
+            (research_achievements || []).map(item => [
+                item.achievement_type,
+                item.title,
+                item.publication_source,
+                item.author_rank,
+                item.total_authors,
+                item.publication_date
+            ])
+        );
+
+        const trainingTable = renderTable(
+            ['培养环节', '类型', '要求年份', '计划时间', '实际时间', '完成状态', '评分'],
+            (training_progresses || []).map(item => [
+                item.milestone_name,
+                item.milestone_type,
+                item.required_by_year,
+                item.planned_date,
+                item.actual_date,
+                item.completion_status,
+                item.completion_score
+            ])
+        );
+
+        bodyEl.innerHTML = `
+            <div>
+                <div class="section-title">基本信息</div>
+                ${basicInfoHtml}
+
+                <div class="section-title">课程成绩</div>
+                ${courseTable}
+
+                <div class="section-title">科研成果</div>
+                ${researchTable}
+
+                <div class="section-title">培养环节</div>
+                ${trainingTable}
+            </div>
+        `;
+    }
+
+    function closeStudentModal() {
+        studentModal.classList.remove('open');
+    }
+
+    studentModal.addEventListener('click', (e) => {
+        if (e.target === studentModal) {
+            closeStudentModal();
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && studentModal.classList.contains('open')) {
+            closeStudentModal();
+        }
+    });
+
+    async function reviewApplication(applicationId, status) {
+        let feedback = '';
+        if (status === '已拒绝') {
+            feedback = prompt("请输入驳回原因：");
+            if (feedback === null) return;
+        }
+
+        showLoading(status === '已通过' ? '正在通过申请...' : '正在驳回申请...');
+        
+        try {
+            const result = await safeApiCall('/api/teacher/applications/batch-review', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    applications: [{
+                        application_id: applicationId,
+                        status: status,
+                        feedback: feedback || ''
+                    }]
+                })
+            });
+
+            hideLoading();
+            
+            if (result && result.success) {
+                alert(status === '已通过' ? "申请已通过！" : "申请已驳回！");
+                loadApplications(); // 重新加载列表
+            } else {
+                alert(result?.error || "操作失败");
+            }
+        } catch (err) {
+            hideLoading();
+            console.error(err);
+            alert("操作失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>

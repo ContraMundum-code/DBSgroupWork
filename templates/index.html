@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <title>信息管理系博士生岗位管理系统</title>
+    <link rel="stylesheet" href="/static/common.css">
+
+    <style>
+        /* 全局基础 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", Arial, sans-serif;
+        }
+
+        /* 主题变量（北大红 + 中性灰） */
+        :root {
+            --primary-color: #C90719;
+            --primary-light: #e02f2f;
+            --bg-color: #f5f6f8;
+            --border-color: #e5e7eb;
+            --text-main: #333;
+            --text-secondary: #666;
+            --text-light: #999;
+            --error-color: #cf1322;
+            --error-bg: #fff1f0;
+        }
+
+        /* 页面整体 */
+        body {
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: var(--bg-color);
+            padding: 24px;
+        }
+
+        /* 登录卡片 */
+        .login-container {
+            background: #fff;
+            width: 100%;
+            max-width: 420px;
+            padding: 42px 40px;
+            border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+
+        /* Logo */
+        .logo-area {
+            text-align: center;
+            margin-bottom: 12px;
+        }
+        .system-logo {
+            height: 68px;
+            object-fit: contain;
+        }
+
+        /* 标题 */
+        .system-title {
+            text-align: center;
+            font-size: 22px;
+            font-weight: 600;
+            color: var(--primary-color);
+            margin: 8px 0 32px;
+            letter-spacing: 0.5px;
+        }
+
+        /* 错误提示 */
+        .error-msg {
+            display: none;
+            margin-bottom: 20px;
+            padding: 12px 14px;
+            font-size: 14px;
+            text-align: center;
+            color: var(--error-color);
+            background: var(--error-bg);
+            border: 1px solid #ffccc7;
+            border-radius: 8px;
+        }
+
+        /* 表单 */
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        .form-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .label-icon {
+            font-size: 14px;
+            color: #999;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 14px 16px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            font-size: 15px;
+            background: #fafafa;
+            transition: all 0.25s ease;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            background: #fff;
+            box-shadow: 0 0 0 3px rgba(201, 7, 25, 0.12);
+        }
+
+        .form-group input::placeholder {
+            color: var(--text-light);
+            font-size: 14px;
+        }
+
+        /* 登录按钮 */
+        .login-btn {
+            width: 100%;
+            padding: 14px;
+            margin-top: 8px;
+            border-radius: 8px;
+            border: none;
+            background: var(--primary-color);
+            color: #fff;
+            font-size: 16px;
+            font-weight: 500;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+        }
+
+        .login-btn:hover {
+            background: var(--primary-light);
+            box-shadow: 0 4px 12px rgba(201, 7, 25, 0.25);
+            transform: translateY(-1px);
+        }
+
+        /* 注册链接 */
+        .link-area {
+            text-align: center;
+            margin: 20px 0 8px;
+        }
+
+        .link-area a {
+            margin: 0 12px;
+            font-size: 14px;
+            color: var(--primary-color);
+            text-decoration: none;
+        }
+
+        .link-area a:hover {
+            text-decoration: underline;
+        }
+
+        /* 页脚 */
+        .footer-note {
+            margin-top: 24px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border-color);
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-light);
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="login-container">
+
+    <div class="logo-area">
+        <img src="/static/pku_logo.png" alt="系统Logo" class="system-logo">
+    </div>
+
+    <div class="system-title">
+        信息管理系博士生岗位管理系统
+    </div>
+
+    <div id="error-msg" class="error-msg"></div>
+
+    <form onsubmit="login(); return false;">
+        <div class="form-group">
+            <label class="form-label">
+                <span class="label-icon">👤</span>
+                用户名
+            </label>
+            <input type="text" id="username" placeholder="请输入用户名" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label">
+                <span class="label-icon">🔒</span>
+                密码
+            </label>
+            <input type="password" id="password" placeholder="请输入密码" required>
+        </div>
+
+        <button type="submit" class="login-btn">登录</button>
+
+        <div class="link-area">
+            <a href="/register/student">学生注册</a>
+            <a href="/register/teacher">老师注册</a>
+        </div>
+    </form>
+
+    <div class="footer-note">
+        © 信息管理系 · 博士生岗位管理系统
+    </div>
+
+</div>
+
+<script>
+    async function login() {
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value.trim();
+        const errorMsg = document.getElementById("error-msg");
+
+        errorMsg.style.display = "none";
+        errorMsg.innerText = "";
+
+        if (!username || !password) {
+            errorMsg.innerText = "请输入用户名和密码";
+            errorMsg.style.display = "block";
+            return;
+        }
+
+        try {
+            const response = await fetch("http://127.0.0.1:5000/api/auth/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username, password })
+            });
+
+            const result = await response.json();
+
+            if (!result.success) {
+                errorMsg.innerText = result.error || "登录失败";
+                errorMsg.style.display = "block";
+                return;
+            }
+
+            const token = result.data.access_token;
+            localStorage.setItem("access_token", token);
+
+            const userType = result.data.user.user_type;
+            if (userType === "student") location.href = "/student/dashboard";
+            else if (userType === "teacher") location.href = "/teacher/dashboard";
+            else if (userType === "admin") location.href = "/admin/dashboard";
+            else {
+                errorMsg.innerText = "未知用户类型";
+                errorMsg.style.display = "block";
+            }
+
+        } catch (e) {
+            errorMsg.innerText = "服务器连接失败，请稍后重试";
+            errorMsg.style.display = "block";
+        }
+    }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>申请详情 - 教师端</title>
+    <link rel="stylesheet" href="/static/common.css">
+    <script src="/static/common.js"></script>
+    <style>
+        /* 详情页特定布局（无侧边栏） */
+        .header {
+            height: 56px;
+            background-color: #003a8f;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            padding: 0 32px;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .content {
+            padding: 28px 32px;
+        }
+
+        .detail-card {
+            max-width: 900px;
+        }
+
+        .row {
+            margin-bottom: 14px;
+            font-size: 14px;
+        }
+
+        .label {
+            display: inline-block;
+            width: 120px;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="header">学生申请详情</div>
+
+<div class="content">
+    <div class="detail-card" id="application-card">
+        <div style="text-align: center; padding: 40px;">加载中...</div>
+    </div>
+</div>
+
+<script>
+    // 从URL获取申请ID
+    function getApplicationIdFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('id');
+    }
+
+    // 页面加载时检查认证和用户类型
+    async function initPage() {
+        const isAuthenticated = await checkAuth('teacher');
+        if (!isAuthenticated) {
+            return;
+        }
+        loadApplicationDetail();
+    }
+
+    // 加载申请详情
+    async function loadApplicationDetail() {
+        const applicationId = parseInt(getApplicationIdFromUrl());
+        if (!applicationId) {
+            alert("申请ID不存在");
+            window.location.href = "/teacher/applications";
+            return;
+        }
+
+        try {
+            // 调用申请详情API
+            const result = await safeApiCall(`/api/teacher/applications/${applicationId}`, {
+                method: 'GET'
+            });
+
+            if (!result || !result.success) {
+                alert(result?.error || '获取申请详情失败');
+                window.location.href = "/teacher/applications";
+                return;
+            }
+
+            const applicationInfo = result.data.application_info;
+            const studentInfo = result.data.student_info;
+            const positionInfo = result.data.position_info;
+
+            // 获取状态样式类
+            function getStatusClass(status) {
+                switch(status) {
+                    case '待审核': return 'status-pending';
+                    case '已通过': return 'status-approved';
+                    case '已拒绝': return 'status-rejected';
+                    case '已撤回': return 'status-rejected';
+                    default: return '';
+                }
+            }
+
+            const statusClass = getStatusClass(applicationInfo.application_status);
+
+            const card = document.getElementById('application-card');
+            card.innerHTML = `
+                <h2>岗位申请信息</h2>
+
+                <!-- 申请基本信息 -->
+                <div style="margin-top:20px;">
+                    <h3 style="font-size:16px;color:#003a8f;margin-bottom:12px;">申请基本信息</h3>
+                    <div class="row"><span class="label">申请编号：</span>${applicationInfo.application_no || applicationInfo.application_id || '-'}</div>
+                    <div class="row"><span class="label">申请时间：</span>${applicationInfo.application_time || '-'}</div>
+                    <div class="row"><span class="label">申请状态：</span><span class="${statusClass}">${applicationInfo.application_status || '-'}</span></div>
+                    ${applicationInfo.attachment ? `
+                    <div class="row">
+                        <span class="label">附件：</span>
+                        <button class="btn btn-primary" onclick="viewAttachment('${applicationInfo.attachment}')" style="padding:6px 14px;background:#C90719;color:white;border:none;border-radius:4px;cursor:pointer;">查看附件</button>
+                    </div>
+                    ` : '<div class="row"><span class="label">附件：</span>无附件</div>'}
+                </div>
+
+                <!-- 学生信息 -->
+                <div style="margin-top:28px;">
+                    <h3 style="font-size:16px;color:#003a8f;margin-bottom:12px;">学生信息</h3>
+                    <div class="row"><span class="label">学号：</span>${studentInfo.student_id || '-'}</div>
+                    <div class="row"><span class="label">姓名：</span>${studentInfo.name || '-'}</div>
+                    <div class="row"><span class="label">专业：</span>${studentInfo.major || '-'}</div>
+                    <div class="row"><span class="label">入学年份：</span>${studentInfo.enrollment_year || '-'}</div>
+                    <div class="row"><span class="label">性别：</span>${studentInfo.gender || '-'}</div>
+                    <div class="row"><span class="label">邮箱：</span>${studentInfo.email || '-'}</div>
+                    <div class="row"><span class="label">手机号：</span>${studentInfo.phone || '-'}</div>
+                    <div class="row"><span class="label">当前GPA：</span>${studentInfo.gpa !== undefined ? studentInfo.gpa : '0.0'}</div>
+                    <div class="row"><span class="label">综合成绩：</span>${studentInfo.comprehensive_score || '0.0'}</div>
+                    <div class="row"><span class="label">档案转移：</span>${studentInfo.archive_transferred ? '已转移' : '未转移'}</div>
+                    <div class="row"><span class="label">全日制：</span>${studentInfo.is_full_time ? '是' : '否'}</div>
+                    <div class="row"><span class="label">已有奖学金：</span>${studentInfo.has_salary ? '是' : '否'}</div>
+                    <div class="row"><span class="label">延迟毕业：</span>${studentInfo.is_delayed ? '是' : '否'}</div>
+                </div>
+
+                <!-- 岗位信息 -->
+                <div style="margin-top:28px;">
+                    <h3 style="font-size:16px;color:#003a8f;margin-bottom:12px;">岗位信息</h3>
+                    <div class="row"><span class="label">岗位名称：</span>${positionInfo.position_name || '-'}</div>
+                    <div class="row"><span class="label">岗位类型：</span>${positionInfo.position_type || '-'}</div>
+                    <div class="row"><span class="label">招募人数：</span>${positionInfo.required_count || 0} 人</div>
+                    <div class="row"><span class="label">工作量要求：</span>${positionInfo.workload_requirement || 0} 小时</div>
+                    <div class="row"><span class="label">奖学金金额：</span>¥${positionInfo.salary_amount || 0}</div>
+                </div>
+
+                <!-- 个人陈述 -->
+                <div style="margin-top:28px;">
+                    <h3 style="font-size:16px;color:#003a8f;margin-bottom:12px;">个人陈述</h3>
+                    <div style="background:#f9f9f9;padding:15px;border-radius:4px;white-space:pre-wrap;line-height:1.8;">${applicationInfo.personal_statement || '无'}</div>
+                </div>
+
+                <!-- 操作区 -->
+                <div style="margin-top:30px;text-align:center;">
+                    <button class="btn" onclick="location.href='/teacher/applications'" style="margin-right:10px;">返回列表</button>
+                    ${applicationInfo.application_status === '待审核' ? `
+                        <button class="btn" onclick="reviewApplication(${applicationInfo.application_id}, '已通过')" style="background-color:#52c41a;margin-right:10px;">通过</button>
+                        <button class="btn" onclick="reviewApplication(${applicationInfo.application_id}, '已拒绝')" style="background-color:#ff4d4f;">驳回</button>
+                    ` : ''}
+                </div>
+            `;
+
+        } catch (err) {
+            console.error(err);
+            alert("获取申请详情失败");
+            window.location.href = "/teacher/applications";
+        }
+    }
+
+    // 查看附件
+    function viewAttachment(attachmentUrl) {
+        if (!attachmentUrl) {
+            alert('附件不存在');
+            return;
+        }
+        // 在新窗口打开附件
+        window.open(attachmentUrl, '_blank');
+    }
+
+    // 审核申请
+    async function reviewApplication(applicationId, status) {
+        let feedback = '';
+        if (status === '已拒绝') {
+            feedback = prompt("请输入驳回原因：");
+            if (feedback === null) return;
+        }
+
+        try {
+            const result = await safeApiCall('/api/teacher/applications/batch-review', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    applications: [{
+                        application_id: applicationId,
+                        status: status,
+                        feedback: feedback || ''
+                    }]
+                })
+            });
+
+            if (result && result.success) {
+                alert(status === '已通过' ? "申请已通过！" : "申请已驳回！");
+                loadApplicationDetail(); // 重新加载详情
+            } else {
+                alert(result?.error || "操作失败");
+            }
+        } catch (err) {
+            console.error(err);
+            alert("操作失败，请稍后重试");
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', initPage);
+</script>
+
+</body>
+</html>
